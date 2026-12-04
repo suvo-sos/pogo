@@ -646,7 +646,11 @@ export function ParcelTreeHero({
               <h2
                 style={{
                   position: "absolute",
-                  top: "41%",
+                  top: "30%",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  width: "min(1100px, 94vw)",
+                  textAlign: "center",
                   margin: 0,
                   fontFamily: "'Instrument Serif', Georgia, 'Times New Roman', serif",
                   fontSize: `clamp(42px, ${116 * scale}px, 144px)`,
@@ -660,7 +664,7 @@ export function ParcelTreeHero({
                 {title}
               </h2>
             ) : null}
-            {action ? <div style={{ position: "absolute", top: "72.5%" }}>{action}</div> : null}
+            {action ? <div style={{ position: "absolute", top: "88%" }}>{action}</div> : null}
             {note ? (
               <div
                 style={{
