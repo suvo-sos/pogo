@@ -166,7 +166,7 @@ export default function Home() {
       <Head>
         <title>Pogo</title>
       </Head>
-      <div className="flex min-h-screen justify-center px-6 py-6">
+      <div className="flex min-h-dvh justify-center px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))]">
         <div className="w-full max-w-xl">
           {view === "home" ? (
             <div>
@@ -244,13 +244,13 @@ export default function Home() {
                     {roomCode}
                   </div>
                   <div className="text-center">
-                    <Button onClick={handleCopy} className="mr-2 h-10 rounded-xl px-5 text-base font-bold">
+                    <Button onClick={handleCopy} className="mr-2 h-12 rounded-xl px-5 text-base font-bold">
                       {copied ? "Copied!" : "Copy link"}
                     </Button>
                     <Button
                       variant="ghost"
                       onClick={handleLeave}
-                      className="h-10 rounded-xl border-2 border-primary px-5 text-base font-bold text-primary hover:bg-accent"
+                      className="h-12 rounded-xl border-2 border-primary px-5 text-base font-bold text-primary hover:bg-accent"
                     >
                       Leave
                     </Button>

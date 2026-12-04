@@ -55,7 +55,20 @@
   * {
     @apply border-border;
   }
+  html {
+    /* Stop mobile browsers from auto-shrinking/zooming text */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
   body {
     @apply bg-background text-foreground;
+    /* No bounce-scroll past the page edges on phones */
+    overscroll-behavior-y: none;
+  }
+  /* Big, instant taps: no double-tap zoom delay, no grey flash */
+  button,
+  input {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 }
