@@ -206,7 +206,7 @@ background:linear-gradient(90deg,transparent,rgb(255 238 208) 50%,transparent);a
 @media (prefers-reduced-motion:reduce){
 .pth-root *,.pth-root *::before,.pth-root *::after{animation:none !important;transition:none !important}
 }
-@keyframes pth-out{from{transform:rotate(var(--r)) translate(0,0);opacity:1}to{transform:rotate(var(--r)) translate(var(--ex),var(--ey));opacity:0}}
+@keyframes pth-out{from{transform:rotate(var(--r));opacity:1}84%{opacity:1}to{transform:translate(var(--dx),var(--dy)) rotate(calc(var(--r) + var(--dr)));opacity:0}}
 .pth-cleared .pth-box{animation:pth-out 3s linear var(--ed,0ms) both;translate:0 0;pointer-events:none}
 .pth-cleared .pth-prop,.pth-cleared .pth-star,.pth-cleared .pth-sweep{animation:none;opacity:0;transition:opacity .5s ease}
 `;
@@ -316,8 +316,6 @@ export function ParcelTreeHero({
         sy: -LIGHT_X * Math.sin(rad) + LIGHT_Y * Math.cos(rad),
         fx: (dx / dist) * fly,
         fy: (dy / dist) * fly,
-        ex: (dx / dist) * 1400,
-        ey: (dy / dist) * 1400,
         fr: (hash(index + 50) - 0.5) * 46,
         depth: edge ? 4 : 2 + hash(index + 9) * 5,
       };
@@ -562,8 +560,6 @@ export function ParcelTreeHero({
                       "--k": box.depth.toFixed(2),
                       "--dx": `${box.fx.toFixed(0)}px`,
                       "--dy": `${box.fy.toFixed(0)}px`,
-                      "--ex": `${box.ex.toFixed(0)}px`,
-                      "--ey": `${box.ey.toFixed(0)}px`,
                       "--ed": `${(hash(box.index + 77) * 350).toFixed(0)}ms`,
                       "--dr": `${box.fr.toFixed(1)}deg`,
                       "--d": `${(delays.get(box.index) ?? 0).toFixed(0)}ms`,
