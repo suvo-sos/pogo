@@ -205,7 +205,8 @@ background:linear-gradient(90deg,transparent,rgb(255 238 208) 50%,transparent);a
 @media (prefers-reduced-motion:reduce){
 .pth-root *,.pth-root *::before,.pth-root *::after{animation:none !important;transition:none !important}
 }
-.pth-cleared .pth-box{animation:none;translate:var(--ex) var(--ey);opacity:0;pointer-events:none;transition:translate 2.2s linear var(--ed,0ms),opacity 1.6s ease var(--ed,0ms)}
+@keyframes pth-out{from{translate:0 0;opacity:1}to{translate:var(--ex) var(--ey);opacity:0}}
+.pth-cleared .pth-box{animation:pth-out 2.2s linear var(--ed,0ms) both;pointer-events:none}
 .pth-cleared .pth-prop,.pth-cleared .pth-star,.pth-cleared .pth-sweep{animation:none;opacity:0;transition:opacity .5s ease}
 `;
 
