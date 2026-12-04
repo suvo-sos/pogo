@@ -172,14 +172,20 @@ primitive here; Server was a forced fit for a gift guide).
   locally: `PORT=8083 node netlify/server/index.ts` (do NOT use port 8080 —
   code-server — or 8081). Serves `out/` + `/health` + WebSocket rooms.
   Screenshot local with kane-chrome.sh against http://127.0.0.1:8083/.
-- **Cloudflare Pages preview (free):** project **`pogo-gift-guide`**,
-  https://pogo-gift-guide.pages.dev/. Deploy the static export with
-  `wrangler pages deploy out --project-name pogo-gift-guide` (needs
-  `CLOUDFLARE_API_TOKEN` from `~/.config/cloudflare/api_token`; wrangler
-  4.171.0 installed globally). **Caveat: Cloudflare Pages is static-only —
-  it serves the gift-tree home page fine, but the Netlify Server (WebSocket
-  rooms for `/pogo`) does NOT run there, so the `/pogo` lobby cannot connect
-  on Cloudflare. The full game still needs Netlify.**
+- **Cloudflare Workers preview (free):** Worker **`pogo-gift-guide`**,
+  https://pogo-gift-guide.suvo-pad.workers.dev/ — serves the static export
+  (`out/`) via the ASSETS binding (`src/index.ts` + `wrangler.toml`).
+  Deploy with `wrangler deploy` (needs `CLOUDFLARE_API_TOKEN` from
+  `~/.config/cloudflare/api_token`; wrangler 4.171.0). The workers.dev
+  subdomain `suvo-pad` was registered via the Cloudflare API. **Verified
+  live in the real browser: gift tree renders.** NOTE: curl and browser.open
+  from this VM CANNOT reach workers.dev (empty reply / 403) — that is a
+  fetch-path quirk, not the Worker; verify via the live browser or the
+  user's phone. The old Pages project `pogo-gift-guide.pages.dev` still
+  exists but the Worker is now the preview. **Caveat: the Worker is
+  static-only for now — it serves the gift-tree home page, but the Netlify
+  Server (WebSocket rooms for `/pogo`) does NOT run there, so the `/pogo`
+  lobby cannot connect on Cloudflare. The full game still needs Netlify.**
 - **Netlify (final only):** `netlify deploy --build --prod`. See the deploy
   quirk in §2 — verify via API/live URL, not CLI exit code.
 
