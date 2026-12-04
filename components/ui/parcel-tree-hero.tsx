@@ -649,7 +649,7 @@ export function ParcelTreeHero({
                   top: "41%",
                   margin: 0,
                   fontFamily: "'Instrument Serif', Georgia, 'Times New Roman', serif",
-                  fontSize: `clamp(21px, ${58 * scale}px, 72px)`,
+                  fontSize: `clamp(42px, ${116 * scale}px, 144px)`,
                   lineHeight: 0.98,
                   letterSpacing: "-0.015em",
                   fontWeight: 500,

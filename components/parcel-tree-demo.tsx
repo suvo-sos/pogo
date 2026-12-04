@@ -165,7 +165,7 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
         eyebrow={undefined}
         title="Let find the perfect gift for your loved ones."
         action={
-          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(11px, 1.15vw, 15px)" }} onClick={(event) => event.preventDefault()}>
+          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(22px, 2.3vw, 30px)", padding: "20px 44px" }} onClick={(event) => event.preventDefault()}>
             Find Gifts
           </a>
         }
