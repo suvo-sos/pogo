@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ParcelTreeHero } from "@/components/ui/parcel-tree-hero";
+import { GiftQuiz } from "@/components/gift-quiz";
 import type { Parcel, ParcelOrnament } from "@/components/ui/parcel-tree-hero";
 
 const PARCELS: Parcel[] = [
@@ -127,6 +128,8 @@ color:oklch(0.27 0.05 160);background:linear-gradient(180deg,oklch(0.975 0.02 88
 box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 14px 26px -12px rgb(0 0 0 / .7);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
 .pth-demo-cta:hover{transform:translateY(-2px);box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 20px 30px -12px rgb(0 0 0 / .75)}
 .pth-demo-cta:focus-visible{outline:2px solid oklch(0.93 0.07 88);outline-offset:3px}
+.pth-quiz-in{animation:pth-quiz-in .7s ease 1.5s both}
+@keyframes pth-quiz-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 `;
 
 export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
@@ -154,7 +157,7 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
   const stopTour = React.useCallback(() => setTouring(false), []);
 
   return (
-    <div className="pth-demo w-full" onPointerDownCapture={stopTour} onKeyDownCapture={stopTour}>
+    <div className="pth-demo w-full" style={{ position: "relative" }} onPointerDownCapture={stopTour} onKeyDownCapture={stopTour}>
       <style>{DEMO_STYLE}</style>
       <ParcelTreeHero
         parcels={PARCELS}
@@ -173,6 +176,23 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
         }
         note={undefined}
       />
+      {cleared ? (
+        <div
+          className="pth-quiz-in"
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 50,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "24px 0",
+            pointerEvents: "auto",
+          }}
+        >
+          <GiftQuiz parcels={PARCELS} />
+        </div>
+      ) : null}
     </div>
   );
 }
