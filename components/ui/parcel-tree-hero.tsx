@@ -525,41 +525,11 @@ export function ParcelTreeHero({
             {parcel.description ? (
               <p style={{ margin: "10px 0 0", fontSize: 13.5, lineHeight: 1.5, color: "oklch(0.24 0.035 160 / .74)" }}>{parcel.description}</p>
             ) : null}
-            <div style={{ marginTop: wide ? 20 : 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-              {parcel.price ? (
-                <div data-pth-serif="" style={{ fontSize: 22 }}>
-                  {parcel.price}
-                </div>
-              ) : (
-                <span />
-              )}
-              <a
-                href={parcel.href ?? "#"}
-                onClick={(event) => {
-                  if (!parcel.href) event.preventDefault();
-                  if (onParcelAction) onParcelAction(parcel);
-                }}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  height: 40,
-                  padding: "0 18px",
-                  borderRadius: 999,
-                  background: "oklch(0.29 0.055 160)",
-                  color: "oklch(0.97 0.012 85)",
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  textDecoration: "none",
-                  boxShadow: "0 8px 18px -8px oklch(0.29 0.055 160 / .9)",
-                }}
-              >
-                {parcel.actionLabel ?? "Add to bag"}
-                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                  <path d="M2 7h9M7.5 3.5L11 7l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                </svg>
-              </a>
-            </div>
+            {parcel.price ? (
+              <div data-pth-serif="" style={{ marginTop: wide ? 20 : 14, fontSize: 22 }}>
+                {parcel.price}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
