@@ -6,3 +6,7 @@
 
 [build.environment]
   NODE_VERSION = "24"
+  # Pogo is a static site (public/) + a long-running Netlify Server, NOT a
+  # Next.js SSR app. Skip the auto-detected Next.js Runtime plugin, which
+  # fails because publish/ has no .next build output.
+  NETLIFY_NEXT_PLUGIN_SKIP = "true"
