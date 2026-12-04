@@ -653,11 +653,11 @@ export function ParcelTreeHero({
                   textAlign: "center",
                   margin: 0,
                   fontFamily: "'Instrument Serif', Georgia, 'Times New Roman', serif",
-                  fontSize: `clamp(42px, ${116 * scale}px, 144px)`,
+                  fontSize: `clamp(32px, ${87 * scale}px, 108px)`,
                   lineHeight: 0.98,
                   letterSpacing: "-0.015em",
                   fontWeight: 500,
-                  color: "oklch(0.965 0.022 88)",
+                  color: "#ffb703",
                   textShadow: "0 2px 18px rgb(0 0 0 / .35)",
                 }}
               >
