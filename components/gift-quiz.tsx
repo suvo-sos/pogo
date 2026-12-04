@@ -83,17 +83,24 @@ function matchGifts(parcels: Parcel[], answers: Record<string, string | null>): 
 
 const SERIF = "'Instrument Serif', Georgia, 'Times New Roman', serif";
 
+type RealGift = {
+  id: string;
+  name: string;
+  brand?: string;
+  price?: string;
+  url: string;
+  source: "firecrawl" | "ai";
+};
+
 /** The AI dashboard: shows after the quiz is submitted, while the agent
  *  "works" through the answers to find gifts. Steps tick off one by one,
  *  then it hands the user the results. */
 function AgentDashboard({
   answers,
-  giftCount,
   onDone,
 }: {
   answers: Record<string, string | null>;
-  giftCount: number;
-  onDone: () => void;
+  onDone: (gifts: RealGift[] | null) => void;
 }) {
   const who = answers.who ?? "someone special";
   const budget = answers.budget ?? "any budget";
@@ -112,6 +119,8 @@ function AgentDashboard({
 
   const [doneCount, setDoneCount] = React.useState(0);
   const allDone = doneCount >= steps.length;
+  const [apiGifts, setApiGifts] = React.useState<RealGift[] | null>(null);
+  const [apiDone, setApiDone] = React.useState(false);
 
   React.useEffect(() => {
     if (allDone) return;
@@ -122,6 +131,34 @@ function AgentDashboard({
   React.useEffect(() => {
     if (allDone) playClick();
   }, [allDone]);
+
+  // Real gift search: Kilo + Firecrawl, via the Worker endpoint. Falls
+  // back to the demo gifts when the search is unavailable.
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/find-gifts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(answers),
+        });
+        if (!res.ok) throw new Error(`find-gifts ${res.status}`);
+        const data = (await res.json()) as { gifts?: RealGift[] };
+        if (!cancelled && Array.isArray(data.gifts) && data.gifts.length > 0) {
+          setApiGifts(data.gifts);
+        }
+      } catch {
+        // Search unavailable; the results fall back to demo gifts.
+      } finally {
+        if (!cancelled) setApiDone(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const chips = [
     answers.who ? `For: ${answers.who}` : null,
@@ -241,14 +278,19 @@ function AgentDashboard({
           }}
         />
       </div>
-      {allDone && (
+      {allDone && !apiDone && (
+        <p style={{ marginTop: 28, color: "oklch(0.9 0.03 100 / .75)", fontSize: 15 }}>
+          Still searching the web…
+        </p>
+      )}
+      {allDone && apiDone && (
         <div style={{ marginTop: 28 }}>
           <p style={{ margin: "0 0 18px", color: "oklch(0.9 0.03 100 / .75)", fontSize: 15 }}>
-            Found {giftCount} gift{giftCount === 1 ? "" : "s"} that fit.
+            {apiGifts ? `Found ${apiGifts.length} gift${apiGifts.length === 1 ? "" : "s"} that fit.` : "Found your gifts."}
           </p>
           <button
             type="button"
-            onClick={onDone}
+            onClick={() => onDone(apiGifts)}
             style={{
               background: "#ffb703",
               color: "#14101f",
@@ -272,6 +314,7 @@ export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
   const [step, setStep] = React.useState(0);
   const [answers, setAnswers] = React.useState<Record<string, string | null>>({});
   const [phase, setPhase] = React.useState<"quiz" | "working" | "results">("quiz");
+  const [realGifts, setRealGifts] = React.useState<RealGift[] | null>(null);
 
   const choose = (value: string | null) => {
     const q = QUESTIONS[step];
@@ -290,6 +333,7 @@ export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
     setAnswers({});
     setStep(0);
     setPhase("quiz");
+    setRealGifts(null);
   };
 
   const results = React.useMemo(
@@ -301,9 +345,9 @@ export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
     return (
       <AgentDashboard
         answers={answers}
-        giftCount={results.length}
-        onDone={() => {
+        onDone={(gifts) => {
           playClick();
+          setRealGifts(gifts);
           setPhase("results");
         }}
       />
@@ -320,26 +364,54 @@ export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
           Here is what fits.
         </h2>
         <p style={{ margin: "0 0 28px", color: "oklch(0.9 0.03 100 / .75)", fontSize: 15 }}>
-          Picked from your answers. Tap one to see it.
+          {realGifts ? "Found live on the web. Tap one to see it." : "Picked from your answers. Tap one to see it."}
         </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, textAlign: "left" }}>
-          {results.map((p) => (
-            <div
-              key={p.id}
-              style={{
-                background: "oklch(0.22 0.04 270)",
-                border: "1px solid oklch(0.35 0.05 270)",
-                borderRadius: 16,
-                padding: 14,
-              }}
-            >
-              <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{p.name}</div>
-              <div style={{ marginTop: 6, fontSize: 13, color: "oklch(0.85 0.03 100 / .7)" }}>
-                {[p.brand, p.price].filter(Boolean).join(" · ")}
+        {realGifts ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, textAlign: "left" }}>
+            {realGifts.map((g) => (
+              <a
+                key={g.id}
+                href={g.url}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: "block",
+                  background: "oklch(0.22 0.04 270)",
+                  border: "1px solid oklch(0.35 0.05 270)",
+                  borderRadius: 16,
+                  padding: 14,
+                  textDecoration: "none",
+                  color: "oklch(0.965 0.022 88)",
+                }}
+              >
+                <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{g.name}</div>
+                <div style={{ marginTop: 6, fontSize: 13, color: "oklch(0.85 0.03 100 / .7)" }}>
+                  {[g.brand, g.price].filter(Boolean).join(" · ")}
+                </div>
+                <div style={{ marginTop: 10, fontSize: 13, color: "#ffb703", fontWeight: 700 }}>View gift ↗</div>
+              </a>
+            ))}
+          </div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, textAlign: "left" }}>
+            {results.map((p) => (
+              <div
+                key={p.id}
+                style={{
+                  background: "oklch(0.22 0.04 270)",
+                  border: "1px solid oklch(0.35 0.05 270)",
+                  borderRadius: 16,
+                  padding: 14,
+                }}
+              >
+                <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{p.name}</div>
+                <div style={{ marginTop: 6, fontSize: 13, color: "oklch(0.85 0.03 100 / .7)" }}>
+                  {[p.brand, p.price].filter(Boolean).join(" · ")}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           onClick={restart}

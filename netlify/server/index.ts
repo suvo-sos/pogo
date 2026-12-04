@@ -8,6 +8,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
+import { findGifts } from "../../src/find-gifts.ts";
 
 const PORT = Number(process.env.PORT || 8080);
 // Static export output from `next build` (output: "export"). The React app
@@ -53,6 +54,23 @@ const server = http.createServer(async (req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
+    return;
+  }
+  if (req.url === "/api/find-gifts" && req.method === "POST") {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const answers = JSON.parse(Buffer.concat(chunks).toString("utf-8")) as Record<string, string | null>;
+      const result = await findGifts(answers, {
+        kiloKey: process.env.KILO_API_KEY,
+        firecrawlKey: process.env.FIRECRAWL_API_KEY,
+      });
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify(result));
+    } catch (err) {
+      res.writeHead(502, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ error: "gift search failed", detail: String((err as Error)?.message ?? err) }));
+    }
     return;
   }
   // Serve static files from out/ locally (Netlify serves these itself in prod).
