@@ -162,6 +162,27 @@ primitive here; Server was a forced fit for a gift guide).
 
 ## 4. Tech stack
 
+- **Netlify credits — DO NOT WASTE THEM (2026-12-04):** 11 production deploys
+  burned **165 credits (15 per deploy)**. Only **~135 credits left** (~8 deploys)
+  of the 300/month free plan; period resets Jan 4, 2027, but the hackathon
+  deadline is Dec 8. **Rule: build + test locally, preview on Cloudflare
+  Pages, deploy to Netlify ONLY for the final submission** (the hackathon
+  needs a live Netlify URL). Even big changes go to Cloudflare first.
+- **Local build/test (free):** `npm run build` to verify, then run the server
+  locally: `PORT=8083 node netlify/server/index.ts` (do NOT use port 8080 —
+  code-server — or 8081). Serves `out/` + `/health` + WebSocket rooms.
+  Screenshot local with kane-chrome.sh against http://127.0.0.1:8083/.
+- **Cloudflare Pages preview (free):** project **`pogo-gift-guide`**,
+  https://pogo-gift-guide.pages.dev/. Deploy the static export with
+  `wrangler pages deploy out --project-name pogo-gift-guide` (needs
+  `CLOUDFLARE_API_TOKEN` from `~/.config/cloudflare/api_token`; wrangler
+  4.171.0 installed globally). **Caveat: Cloudflare Pages is static-only —
+  it serves the gift-tree home page fine, but the Netlify Server (WebSocket
+  rooms for `/pogo`) does NOT run there, so the `/pogo` lobby cannot connect
+  on Cloudflare. The full game still needs Netlify.**
+- **Netlify (final only):** `netlify deploy --build --prod`. See the deploy
+  quirk in §2 — verify via API/live URL, not CLI exit code.
+
 - **Next.js 15** (Pages Router, `pages/`), React 19, static export
   (`output: "export"` → `out/`).
 - **Tailwind CSS v4** (`@tailwindcss/postcss`), styles in `styles/globals.css`.
@@ -173,8 +194,6 @@ primitive here; Server was a forced fit for a gift guide).
 - **Netlify Server** (`netlify/server/index.ts`) — Node `http.Server` + `ws`.
   Serves `out/` statically and handles `/ws` WebSocket upgrades + `/health`.
 - **Netlify Agent Runners** — for the Gift Guide agent (not yet set up).
-- **Deploy:** `netlify deploy --prod` (or `netlify deploy --build --prod`).
-  See the deploy quirk in §2 — verify via API/live URL, not CLI exit code.
 
 ## 5. Project structure
 
