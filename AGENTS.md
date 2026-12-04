@@ -131,16 +131,11 @@ primitive here; Server was a forced fit for a gift guide).
   Default component path is **`/components/ui`** (already exists:
   `badge.tsx`, `button.tsx`, `card.tsx`, `input.tsx`). `components.json`
   aliases: `@/components`, `@/components/ui`, `@/lib`, `@/lib/utils`.
-- **Component integrated (2026-12-04):** `parcel-tree-hero.tsx` is in
-  `/components/ui/parcel-tree-hero.tsx` (761 lines) and the demo is in
-  `components/parcel-tree-demo.tsx`. Live demo page at **`/gifts`**
-  (`pages/gifts.tsx`) — renders the gift tree with 12 demo parcels
-  (Maestiq / DHxWHY / CCgather), ornaments, star, floor, and an autoplay
-  tour that opens parcels on a cycle. Verified live on desktop + mobile
-  (390px) screenshots: tree renders, images load. The demo parcels/images
-  are from 21st.dev CDN (demo data — replace with the agent's real gifts).
-  The demo's centre copy hides while a parcel is open (tour autoplay) —
-  that is expected behaviour, not a bug.
+- **Home page REPLACED (2026-12-04):** the gift tree is now the home page
+  (`pages/index.tsx` renders the Demo). The old Pogo home/lobby was moved to
+  **`/pogo`** (`pages/pogo.js`) — not deleted, still live. `/gifts` is gone
+  (404). So the site is now the Gift Guide first, Pogo game at /pogo.
+  This settles the earlier open question: the Gift Guide is the main app.
 
 ### What is LEFT for Gift Guide
 1. **Get the complete `parcel-tree-hero.tsx`** from Suvo. ~~Copy it to
@@ -151,9 +146,10 @@ primitive here; Server was a forced fit for a gift guide).
    `components/ui/parcel-tree-hero.tsx`, demo to
    `components/parcel-tree-demo.tsx`, live page at `/gifts`. Build +
    type-check pass, deployed and screenshot-verified.
-2. **Decide: separate app or same site as Pogo?** If separate, create a new
+2. **Decide: separate app or same site as Pogo?** ~~If separate, create a new
    Netlify site + repo for the gift guide. If same site, it replaces Pogo's
-   home. Ask Suvo — do not guess.
+   home. Ask Suvo — do not guess.~~ **DECIDED 2026-12-04:** same site — the
+   gift tree IS the home page now. Pogo lobby moved to `/pogo` (still live).
 3. **Build the gift-finding agent on Netlify Agent Runners.** Define what the
    user tells the agent about the person (interests, budget, what makes them
    impossible to shop for) and how the agent finds real gifts (products with
