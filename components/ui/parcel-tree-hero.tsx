@@ -205,7 +205,7 @@ background:linear-gradient(90deg,transparent,rgb(255 238 208) 50%,transparent);a
 @media (prefers-reduced-motion:reduce){
 .pth-root *,.pth-root *::before,.pth-root *::after{animation:none !important;transition:none !important}
 }
-.pth-cleared .pth-box{animation:none;translate:var(--ex) var(--ey);opacity:0;pointer-events:none;transition:translate 2.2s var(--pth-out) var(--ed,0ms),opacity 1.6s ease var(--ed,0ms)}
+.pth-cleared .pth-box{animation:none;translate:var(--ex) var(--ey);opacity:0;pointer-events:none;transition:translate 2.2s linear var(--ed,0ms),opacity 1.6s ease var(--ed,0ms)}
 .pth-cleared .pth-prop,.pth-cleared .pth-star,.pth-cleared .pth-sweep{animation:none;opacity:0;transition:opacity .5s ease}
 `;
 
@@ -314,8 +314,8 @@ export function ParcelTreeHero({
         sy: -LIGHT_X * Math.sin(rad) + LIGHT_Y * Math.cos(rad),
         fx: (dx / dist) * fly,
         fy: (dy / dist) * fly,
-        ex: (dx / dist) * fly * 4,
-        ey: (dy / dist) * fly * 4,
+        ex: (dx / dist) * 1400,
+        ey: (dy / dist) * 1400,
         fr: (hash(index + 50) - 0.5) * 46,
         depth: edge ? 4 : 2 + hash(index + 9) * 5,
       };
