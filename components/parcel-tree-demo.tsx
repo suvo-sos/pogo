@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ParcelTreeHero } from "@/components/ui/parcel-tree-hero";
 import { GiftQuiz } from "@/components/gift-quiz";
+import { playClick } from "@/lib/sound";
 import type { Parcel, ParcelOrnament } from "@/components/ui/parcel-tree-hero";
 
 const PARCELS: Parcel[] = [
@@ -170,7 +171,7 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
         eyebrow={undefined}
         title="Let find the perfect gift for your loved ones."
         action={
-          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(22px, 2.3vw, 30px)", padding: "20px 44px" }} onClick={(event) => { event.preventDefault(); setCleared(true); }}>
+          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(22px, 2.3vw, 30px)", padding: "20px 44px" }} onClick={(event) => { event.preventDefault(); playClick(); setCleared(true); }}>
             Find Gifts
           </a>
         }

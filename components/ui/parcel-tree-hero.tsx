@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { playClick } from "@/lib/sound";
 
 export type Parcel = {
   id: string;
@@ -579,6 +580,7 @@ export function ParcelTreeHero({
                     tabIndex={box.edge && shown === null ? 0 : -1}
                     aria-label={`Open ${box.parcel.name}${box.parcel.brand ? ` by ${box.parcel.brand}` : ""}`}
                     onClick={() => {
+                      playClick();
                       lastIndex.current = box.index;
                       setCurrent(box.parcel ? box.parcel.id : null);
                     }}

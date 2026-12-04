@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type { Parcel } from "@/components/ui/parcel-tree-hero";
+import { playClick } from "@/lib/sound";
 
 const QUESTIONS = [
   {
@@ -90,11 +91,13 @@ export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
   const choose = (value: string | null) => {
     const q = QUESTIONS[step];
     if (!q) return;
+    playClick();
     setAnswers((prev) => ({ ...prev, [q.id]: value }));
     setStep((s) => s + 1);
   };
 
   const restart = () => {
+    playClick();
     setAnswers({});
     setStep(0);
   };
