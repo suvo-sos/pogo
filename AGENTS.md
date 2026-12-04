@@ -131,19 +131,26 @@ primitive here; Server was a forced fit for a gift guide).
   Default component path is **`/components/ui`** (already exists:
   `badge.tsx`, `button.tsx`, `card.tsx`, `input.tsx`). `components.json`
   aliases: `@/components`, `@/components/ui`, `@/lib`, `@/lib/utils`.
-- **Component received (partial):** `parcel-tree-hero.tsx` — a hero section
-  showing a Christmas tree made of gift parcels. Each parcel opens to reveal
-  the gift inside (name, price, description, link). Uses React + TypeScript,
-  `"use client"`, custom CSS-in-JS (`STYLE` string), no external deps beyond
-  React. **Status: INCOMPLETE — the file Suvo pasted was cut off mid-way
-  (stops at `<div className="pth-float`). Do NOT integrate a partial copy.
-  Waiting on Suvo to send the complete `parcel-tree-hero.tsx` file.**
+- **Component integrated (2026-12-04):** `parcel-tree-hero.tsx` is in
+  `/components/ui/parcel-tree-hero.tsx` (761 lines) and the demo is in
+  `components/parcel-tree-demo.tsx`. Live demo page at **`/gifts`**
+  (`pages/gifts.tsx`) — renders the gift tree with 12 demo parcels
+  (Maestiq / DHxWHY / CCgather), ornaments, star, floor, and an autoplay
+  tour that opens parcels on a cycle. Verified live on desktop + mobile
+  (390px) screenshots: tree renders, images load. The demo parcels/images
+  are from 21st.dev CDN (demo data — replace with the agent's real gifts).
+  The demo's centre copy hides while a parcel is open (tour autoplay) —
+  that is expected behaviour, not a bug.
 
 ### What is LEFT for Gift Guide
-1. **Get the complete `parcel-tree-hero.tsx`** from Suvo. Copy it to
+1. **Get the complete `parcel-tree-hero.tsx`** from Suvo. ~~Copy it to
    `/components/ui/parcel-tree-hero.tsx`. Run `npx tsc --noEmit` and
    `npm run build` to verify it compiles. Wire it into a page with real
-   parcel data (gifts the agent found).
+   parcel data (gifts the agent found).~~ **DONE 2026-12-04** — Suvo sent
+   the full file as `You_are_given.txt`; extracted to
+   `components/ui/parcel-tree-hero.tsx`, demo to
+   `components/parcel-tree-demo.tsx`, live page at `/gifts`. Build +
+   type-check pass, deployed and screenshot-verified.
 2. **Decide: separate app or same site as Pogo?** If separate, create a new
    Netlify site + repo for the gift guide. If same site, it replaces Pogo's
    home. Ask Suvo — do not guess.
