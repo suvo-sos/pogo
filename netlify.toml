@@ -1,8 +1,9 @@
 # Netlify Unwrapped Week 1 — Pogo (base)
-# Primitive: Netlify Server only. Static site in public/, server in netlify/server/index.ts
+# Primitive: Netlify Server only. Static export in out/ (from `next build`),
+# server in netlify/server/index.ts
 [build]
-  publish = "public"
-  command = "npm install"
+  publish = "out"
+  command = "npm run build"
 
 [build.environment]
   NODE_VERSION = "24"

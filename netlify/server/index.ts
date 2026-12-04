@@ -10,7 +10,9 @@ import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 
 const PORT = Number(process.env.PORT || 8080);
-const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "public");
+// Static export output from `next build` (output: "export"). The React app
+// lives here; public/ is copied into out/ by the export.
+const PUBLIC_DIR = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "out");
 
 type Player = { id: string; name: string; isHost: boolean };
 type Room = { code: string; players: Map<WebSocket, Player> };
@@ -53,7 +55,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
     return;
   }
-  // Serve static files from public/ locally (Netlify serves these itself in prod).
+  // Serve static files from out/ locally (Netlify serves these itself in prod).
   try {
     const path = normalize(join(PUBLIC_DIR, req.url === "/" ? "index.html" : decodeURIComponent(req.url!.split("?")[0])));
     if (!path.startsWith(PUBLIC_DIR)) throw new Error("bad path");
