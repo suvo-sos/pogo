@@ -1,5 +1,5 @@
 import Demo from "@/components/parcel-tree-demo";
 
-export default function GiftsPage() {
+export default function HomePage() {
   return <Demo />;
 }
