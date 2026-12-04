@@ -132,6 +132,7 @@ box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 14px 26px -12px rgb(0 0 0 / .7)
 export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
   const [openId, setOpenId] = React.useState(null as string | null);
   const [touring, setTouring] = React.useState(autoplay);
+  const [cleared, setCleared] = React.useState(false);
 
   React.useEffect(() => {
     if (!touring) return;
@@ -162,10 +163,11 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
         star={STAR}
         openId={openId}
         onOpenChange={setOpenId}
+        cleared={cleared}
         eyebrow={undefined}
         title="Let find the perfect gift for your loved ones."
         action={
-          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(22px, 2.3vw, 30px)", padding: "20px 44px" }} onClick={(event) => event.preventDefault()}>
+          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(22px, 2.3vw, 30px)", padding: "20px 44px" }} onClick={(event) => { event.preventDefault(); setCleared(true); }}>
             Find Gifts
           </a>
         }

@@ -36,6 +36,7 @@ export type ParcelTreeHeroProps = Omit<React.ComponentProps<"section">, "title">
   onOpenChange?: (id: string | null) => void;
   onParcelAction?: (parcel: Parcel) => void;
   entrance?: boolean;
+  cleared?: boolean;
 };
 
 const VIEW_X = 1200;
@@ -204,6 +205,8 @@ background:linear-gradient(90deg,transparent,rgb(255 238 208) 50%,transparent);a
 @media (prefers-reduced-motion:reduce){
 .pth-root *,.pth-root *::before,.pth-root *::after{animation:none !important;transition:none !important}
 }
+.pth-cleared .pth-box{animation:none;translate:var(--ex) var(--ey);opacity:0;pointer-events:none;transition:translate .9s var(--pth-out) var(--ed,0ms),opacity .55s ease var(--ed,0ms)}
+.pth-cleared .pth-prop,.pth-cleared .pth-star,.pth-cleared .pth-sweep{animation:none;opacity:0;transition:opacity .5s ease}
 `;
 
 function hash(n: number) {
@@ -239,6 +242,7 @@ export function ParcelTreeHero({
   onOpenChange,
   onParcelAction,
   entrance = true,
+  cleared = false,
   className,
   style,
   ref,
@@ -252,6 +256,10 @@ export function ParcelTreeHero({
   const [shown, setShown] = React.useState(null as number | null);
   const [phase, setPhase] = React.useState(0 as number);
   const dialogId = React.useId();
+
+  React.useEffect(() => {
+    if (cleared) setCurrent(null);
+  }, [cleared]);
 
   const setRefs = React.useCallback(
     (node: HTMLElement | null) => {
@@ -306,6 +314,8 @@ export function ParcelTreeHero({
         sy: -LIGHT_X * Math.sin(rad) + LIGHT_Y * Math.cos(rad),
         fx: (dx / dist) * fly,
         fy: (dy / dist) * fly,
+        ex: (dx / dist) * fly * 4,
+        ey: (dy / dist) * fly * 4,
         fr: (hash(index + 50) - 0.5) * 46,
         depth: edge ? 4 : 2 + hash(index + 9) * 5,
       };
@@ -498,7 +508,7 @@ export function ParcelTreeHero({
     <section
       ref={setRefs}
       aria-label="Holiday gift collection"
-      className={["pth-root", className].filter(Boolean).join(" ")}
+      className={["pth-root", cleared ? "pth-cleared" : "", className].filter(Boolean).join(" ")}
       onPointerMove={onMove}
       onPointerLeave={onLeave}
       style={{
@@ -550,6 +560,9 @@ export function ParcelTreeHero({
                       "--k": box.depth.toFixed(2),
                       "--dx": `${box.fx.toFixed(0)}px`,
                       "--dy": `${box.fy.toFixed(0)}px`,
+                      "--ex": `${box.ex.toFixed(0)}px`,
+                      "--ey": `${box.ey.toFixed(0)}px`,
+                      "--ed": `${(hash(box.index + 77) * 350).toFixed(0)}ms`,
                       "--dr": `${box.fr.toFixed(1)}deg`,
                       "--d": `${(delays.get(box.index) ?? 0).toFixed(0)}ms`,
                       "--sx": box.sx.toFixed(3),
@@ -621,7 +634,7 @@ export function ParcelTreeHero({
                 width: TREE_HALF * 2 * scale,
                 height: TREE_HEIGHT * scale,
                 zIndex: 30,
-                opacity: target !== null ? 0 : 1,
+                opacity: target !== null || cleared ? 0 : 1,
                 transition: "opacity .4s var(--pth-ease)",
             }}
           >
