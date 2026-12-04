@@ -162,20 +162,14 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
         star={STAR}
         openId={openId}
         onOpenChange={setOpenId}
-        eyebrow="Holiday Gift Edit"
-        title={
-          <>
-            Unwrap
-            <br />
-            the season
-          </>
-        }
+        eyebrow={undefined}
+        title="Let find the perfect gift for your loved ones."
         action={
           <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(11px, 1.15vw, 15px)" }} onClick={(event) => event.preventDefault()}>
-            Shop the gifts
+            Find Gifts
           </a>
         }
-        note="Free gift wrapping · Delivered by Dec 24"
+        note={undefined}
       />
     </div>
   );

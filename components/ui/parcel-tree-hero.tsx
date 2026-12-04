@@ -424,7 +424,7 @@ export function ParcelTreeHero({
     const parcel = active.parcel;
     const aspect = active.w / active.h;
     const cardW = wide ? Math.min(340, size.w * 0.3) : Math.min(size.w - 32, 360);
-    const gap = wide ? Math.max(28, size.w * 0.035) : 14;
+    const gap = wide ? Math.max(28, size.w * 0.035) : 36;
     const long = aspect > 1.6;
     const lidUp = long || !wide;
     const slideX = lidUp ? -0.07 : -0.72;
@@ -644,11 +644,11 @@ export function ParcelTreeHero({
             ) : null}
             {title ? (
               <h2
-                data-pth-serif=""
                 style={{
                   position: "absolute",
                   top: "41%",
                   margin: 0,
+                  fontFamily: "'Instrument Serif', Georgia, 'Times New Roman', serif",
                   fontSize: `clamp(21px, ${58 * scale}px, 72px)`,
                   lineHeight: 0.98,
                   letterSpacing: "-0.015em",
