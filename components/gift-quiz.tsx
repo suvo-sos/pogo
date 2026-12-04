@@ -173,9 +173,6 @@ export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
           />
         ))}
       </div>
-      <div style={{ fontSize: 13, letterSpacing: "0.25em", textTransform: "uppercase", color: "oklch(0.9 0.03 100 / .65)", marginBottom: 10 }}>
-        Question {step + 1} of {QUESTIONS.length}
-      </div>
       <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
         {q.text}
       </h2>
