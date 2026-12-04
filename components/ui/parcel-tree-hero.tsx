@@ -245,7 +245,6 @@ export function ParcelTreeHero({
   ...rest
 }: ParcelTreeHeroProps) {
   const rootRef = React.useRef(null as HTMLElement | null);
-  const closeRef = React.useRef(null as HTMLButtonElement | null);
   const lastIndex = React.useRef(-1);
   const timers = React.useRef([] as number[]);
   const [size, setSize] = React.useState({ w: 0, h: 0 });
@@ -397,9 +396,6 @@ export function ParcelTreeHero({
   React.useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    if (phase === 2 && target !== null && closeRef.current && root.contains(document.activeElement)) {
-      closeRef.current.focus({ preventScroll: true });
-    }
     if (shown === null && lastIndex.current >= 0 && root.contains(document.activeElement)) {
       const back = root.querySelector(`[data-pth-box="${lastIndex.current}"]`);
       if (back instanceof HTMLElement && document.activeElement === document.body) back.focus({ preventScroll: true });
@@ -477,59 +473,17 @@ export function ParcelTreeHero({
         </div>
         <div className="pth-card" data-on={phase === 2 && target !== null ? "1" : "0"} style={cardStyle}>
           <div
+            id={dialogId}
             style={{
-              position: "relative",
-              borderRadius: 16,
-              padding: wide ? "26px 26px 24px" : "18px 20px 18px",
-              background: "linear-gradient(180deg, oklch(0.975 0.012 85), oklch(0.945 0.018 82))",
-              color: "oklch(0.24 0.035 160)",
-              boxShadow: "0 1px 0 rgb(255 255 255 / .7) inset, 0 30px 60px -18px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .25)",
+              fontFamily: "'Instrument Serif', Georgia, 'Times New Roman', serif",
+              fontSize: wide ? 46 : 34,
+              lineHeight: 1.08,
+              letterSpacing: "-0.01em",
+              color: "oklch(0.965 0.022 88)",
+              textShadow: "0 2px 18px rgb(0 0 0 / .45)",
             }}
           >
-            <button
-              ref={closeRef}
-              type="button"
-              aria-label="Close"
-              onClick={() => setCurrent(null)}
-              style={{
-                position: "absolute",
-                right: 12,
-                top: 12,
-                width: 30,
-                height: 30,
-                borderRadius: 999,
-                border: "1px solid oklch(0.24 0.035 160 / .18)",
-                background: "transparent",
-                color: "inherit",
-                cursor: "pointer",
-                display: "grid",
-                placeItems: "center",
-              }}
-            >
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" fill="none" />
-              </svg>
-            </button>
-            {parcel.brand ? (
-              <div style={{ fontSize: 11, letterSpacing: "0.22em", textTransform: "uppercase", color: "oklch(0.5 0.11 28)", fontWeight: 600 }}>
-                {parcel.brand}
-              </div>
-            ) : null}
-            <div
-              id={dialogId}
-              data-pth-serif=""
-              style={{ marginTop: 8, fontSize: wide ? 30 : 24, lineHeight: 1.08, letterSpacing: "-0.01em", paddingRight: 28 }}
-            >
-              {parcel.name}
-            </div>
-            {parcel.description ? (
-              <p style={{ margin: "10px 0 0", fontSize: 13.5, lineHeight: 1.5, color: "oklch(0.24 0.035 160 / .74)" }}>{parcel.description}</p>
-            ) : null}
-            {parcel.price ? (
-              <div data-pth-serif="" style={{ marginTop: wide ? 20 : 14, fontSize: 22 }}>
-                {parcel.price}
-              </div>
-            ) : null}
+            {parcel.name}
           </div>
         </div>
       </div>
