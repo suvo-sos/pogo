@@ -83,31 +83,234 @@ function matchGifts(parcels: Parcel[], answers: Record<string, string | null>): 
 
 const SERIF = "'Instrument Serif', Georgia, 'Times New Roman', serif";
 
+/** The AI dashboard: shows after the quiz is submitted, while the agent
+ *  "works" through the answers to find gifts. Steps tick off one by one,
+ *  then it hands the user the results. */
+function AgentDashboard({
+  answers,
+  giftCount,
+  onDone,
+}: {
+  answers: Record<string, string | null>;
+  giftCount: number;
+  onDone: () => void;
+}) {
+  const who = answers.who ?? "someone special";
+  const budget = answers.budget ?? "any budget";
+  const interest = answers.interest ?? "anything";
+  const occasion = answers.occasion ?? "any occasion";
+  const vibe = answers.vibe ?? "any vibe";
+
+  const steps = [
+    "Reading your answers",
+    `Searching for gifts for ${who}`,
+    `Filtering by ${budget}`,
+    `Matching ${interest} picks`,
+    `Checking ${occasion} ideas`,
+    `Picking the most ${vibe} gifts`,
+  ];
+
+  const [doneCount, setDoneCount] = React.useState(0);
+  const allDone = doneCount >= steps.length;
+
+  React.useEffect(() => {
+    if (allDone) return;
+    const t = setTimeout(() => setDoneCount((c) => c + 1), 900);
+    return () => clearTimeout(t);
+  }, [doneCount, allDone]);
+
+  React.useEffect(() => {
+    if (allDone) playClick();
+  }, [allDone]);
+
+  const chips = [
+    answers.who ? `For: ${answers.who}` : null,
+    answers.budget ? `Budget: ${answers.budget}` : null,
+    answers.interest ? `Into: ${answers.interest}` : null,
+    answers.occasion ? `Occasion: ${answers.occasion}` : null,
+    answers.vibe ? `Vibe: ${answers.vibe}` : null,
+  ].filter(Boolean) as string[];
+
+  return (
+    <div style={{ width: "min(680px, 92vw)", margin: "0 auto", textAlign: "center", color: "oklch(0.965 0.022 88)" }}>
+      <style>{`@keyframes pth-spin{to{transform:rotate(360deg)}}@keyframes pth-pulse{0%{box-shadow:0 0 0 0 rgba(74,222,128,.5)}70%{box-shadow:0 0 0 8px rgba(74,222,128,0)}100%{box-shadow:0 0 0 0 rgba(74,222,128,0)}}`}</style>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 10 }}>
+        <span
+          style={{
+            width: 10,
+            height: 10,
+            borderRadius: "50%",
+            background: "#4ade80",
+            animation: allDone ? "none" : "pth-pulse 1.6s ease-out infinite",
+          }}
+        />
+        <span style={{ fontSize: 13, letterSpacing: "0.3em", textTransform: "uppercase", color: "#ffb703" }}>
+          Gift Agent
+        </span>
+      </div>
+      <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 56px)", lineHeight: 1.05, margin: "0 0 10px", fontWeight: 500 }}>
+        {allDone ? "Found your gifts." : "Finding your gifts…"}
+      </h2>
+      {chips.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center", margin: "0 0 28px" }}>
+          {chips.map((c) => (
+            <span
+              key={c}
+              style={{
+                background: "oklch(0.965 0.022 88 / .12)",
+                border: "1px solid oklch(0.965 0.022 88 / .25)",
+                borderRadius: 999,
+                padding: "7px 14px",
+                fontSize: 13,
+              }}
+            >
+              {c}
+            </span>
+          ))}
+        </div>
+      )}
+      <div style={{ textAlign: "left", display: "flex", flexDirection: "column", gap: 14, margin: "0 auto", maxWidth: 420 }}>
+        {steps.map((s, i) => {
+          const isDone = i < doneCount;
+          const isActive = i === doneCount;
+          return (
+            <div
+              key={s}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                opacity: isDone || isActive ? 1 : 0.45,
+                transition: "opacity .4s ease",
+              }}
+            >
+              {isDone ? (
+                <span
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: "50%",
+                    background: "#ffb703",
+                    color: "#14101f",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 13,
+                    fontWeight: 700,
+                    flexShrink: 0,
+                  }}
+                >
+                  ✓
+                </span>
+              ) : isActive ? (
+                <span
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: "50%",
+                    border: "2px solid oklch(0.965 0.022 88 / .25)",
+                    borderTopColor: "#ffb703",
+                    animation: "pth-spin 0.8s linear infinite",
+                    flexShrink: 0,
+                  }}
+                />
+              ) : (
+                <span
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: "50%",
+                    border: "1.5px solid oklch(0.965 0.022 88 / .3)",
+                    flexShrink: 0,
+                  }}
+                />
+              )}
+              <span style={{ fontSize: 16 }}>{s}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ marginTop: 28, height: 6, borderRadius: 999, background: "oklch(0.965 0.022 88 / .15)", overflow: "hidden" }}>
+        <div
+          style={{
+            height: "100%",
+            width: `${(doneCount / steps.length) * 100}%`,
+            background: "#ffb703",
+            borderRadius: 999,
+            transition: "width .6s ease",
+          }}
+        />
+      </div>
+      {allDone && (
+        <div style={{ marginTop: 28 }}>
+          <p style={{ margin: "0 0 18px", color: "oklch(0.9 0.03 100 / .75)", fontSize: 15 }}>
+            Found {giftCount} gift{giftCount === 1 ? "" : "s"} that fit.
+          </p>
+          <button
+            type="button"
+            onClick={onDone}
+            style={{
+              background: "#ffb703",
+              color: "#14101f",
+              border: "none",
+              borderRadius: 999,
+              padding: "16px 36px",
+              fontSize: 17,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            See your gifts
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
   const [step, setStep] = React.useState(0);
   const [answers, setAnswers] = React.useState<Record<string, string | null>>({});
-  const done = step >= QUESTIONS.length;
+  const [phase, setPhase] = React.useState<"quiz" | "working" | "results">("quiz");
 
   const choose = (value: string | null) => {
     const q = QUESTIONS[step];
     if (!q) return;
     playClick();
     setAnswers((prev) => ({ ...prev, [q.id]: value }));
-    setStep((s) => s + 1);
+    if (step + 1 >= QUESTIONS.length) {
+      setPhase("working");
+    } else {
+      setStep((s) => s + 1);
+    }
   };
 
   const restart = () => {
     playClick();
     setAnswers({});
     setStep(0);
+    setPhase("quiz");
   };
 
   const results = React.useMemo(
-    () => (done ? matchGifts(parcels, answers) : []),
-    [done, parcels, answers],
+    () => (phase !== "quiz" ? matchGifts(parcels, answers) : []),
+    [phase, parcels, answers],
   );
 
-  if (done) {
+  if (phase === "working") {
+    return (
+      <AgentDashboard
+        answers={answers}
+        giftCount={results.length}
+        onDone={() => {
+          playClick();
+          setPhase("results");
+        }}
+      />
+    );
+  }
+
+  if (phase === "results") {
     return (
       <div style={{ width: "min(680px, 92vw)", margin: "0 auto", textAlign: "center", color: "oklch(0.965 0.022 88)" }}>
         <div style={{ fontSize: 13, letterSpacing: "0.3em", textTransform: "uppercase", color: "#ffb703", marginBottom: 12 }}>
