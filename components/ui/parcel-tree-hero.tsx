@@ -481,6 +481,7 @@ export function ParcelTreeHero({
               letterSpacing: "-0.01em",
               color: "oklch(0.965 0.022 88)",
               textShadow: "0 2px 18px rgb(0 0 0 / .45)",
+              textAlign: "center",
             }}
           >
             {parcel.name}
