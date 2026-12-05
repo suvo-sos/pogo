@@ -8,7 +8,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
-import { findGifts } from "../../src/find-gifts.ts";
+import { streamFindGifts } from "../../src/find-gifts.ts";
 
 const PORT = Number(process.env.PORT || 8080);
 // Static export output from `next build` (output: "export"). The React app
@@ -61,12 +61,22 @@ const server = http.createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const answers = JSON.parse(Buffer.concat(chunks).toString("utf-8")) as Record<string, string | null>;
-      const result = await findGifts(answers, {
-        kiloKey: process.env.KILO_API_KEY,
-        firecrawlKey: process.env.FIRECRAWL_API_KEY,
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-store",
+        connection: "keep-alive",
       });
-      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-      res.end(JSON.stringify(result));
+      try {
+        for await (const event of streamFindGifts(answers, {
+          kiloKey: process.env.KILO_API_KEY,
+          firecrawlKey: process.env.FIRECRAWL_API_KEY,
+        })) {
+          res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+        }
+      } catch (err) {
+        res.write(`event: error\ndata: ${JSON.stringify({ message: String((err as Error)?.message ?? err) })}\n\n`);
+      }
+      res.end();
     } catch (err) {
       res.writeHead(502, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: "gift search failed", detail: String((err as Error)?.message ?? err) }));
