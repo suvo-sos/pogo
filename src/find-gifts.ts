@@ -57,6 +57,43 @@ function countryContext(answers: GiftAnswers): { code: string; currency: string;
   return { code: code || "US", currency: "USD", symbol: "$", shops: "Amazon.com, Walmart, Best Buy" };
 }
 
+/** Product types per interest, used to build search queries without an AI
+ *  call — deterministic, fast, and it cannot fail the way a model call can. */
+const INTEREST_PRODUCTS: Record<string, string[]> = {
+  Tech: ["wireless earbuds", "portable charger", "bluetooth speaker"],
+  Style: ["leather wallet", "sunglasses", "watch"],
+  Home: ["scented candle", "coffee mug", "indoor plant pot"],
+  "Food & Drink": ["coffee beans", "chocolate gift box", "tea gift set"],
+  "Self-care": ["skincare gift set", "bath gift set", "scented candle"],
+  Books: ["bestseller novel", "notebook", "reading light"],
+  Fitness: ["yoga mat", "water bottle", "resistance bands"],
+  "Music & Art": ["headphones", "vinyl record", "art print"],
+};
+
+/** Turn a quiz budget label ("Under $25", "$25–$50") into a search phrase
+ *  in the shopper's currency, e.g. "under ₹2000" for India. */
+function budgetPhrase(budget: string, ctx: { currency: string; symbol: string }): string {
+  const nums = budget.match(/(\d+)/g)?.map(Number) ?? [];
+  const rate: Record<string, number> = { INR: 85, GBP: 0.8, EUR: 0.9, CAD: 1.35, AUD: 1.5, JPY: 150, BRL: 5.5, MXN: 17, AED: 3.7, SGD: 1.35 };
+  const r = rate[ctx.currency] ?? 1;
+  const round = (n: number) => {
+    const v = Math.round((n * r) / 100) * 100;
+    return v >= 1000 ? v.toLocaleString("en-IN") : String(v);
+  };
+  if (/under/i.test(budget) && nums[0]) return `under ${ctx.symbol}${round(nums[0])}`;
+  if (nums.length >= 2) return `${ctx.symbol}${round(nums[0])} to ${ctx.symbol}${round(nums[1])}`;
+  if (nums[0]) return `under ${ctx.symbol}${round(nums[0])}`;
+  return "";
+}
+
+/** 3 search queries built from the answers — no AI call, so the search
+ *  starts immediately and cannot fail on a model error. */
+function buildQueries(interest: string, budget: string, ctx: { currency: string; symbol: string; code: string }): string[] {
+  const products = INTEREST_PRODUCTS[interest] ?? ["gift", "present", "accessory"];
+  const bp = budgetPhrase(budget, ctx);
+  return products.slice(0, 3).map((p) => `${p} ${bp} buy`.trim());
+}
+
 export type FoundGift = {
   id: string;
   name: string;
@@ -343,10 +380,38 @@ function isListingPath(path: string): boolean {
   );
 }
 
-/** True for a result that is not a real product page at all (article or
- *  search/category/listing page). Used for the fallback chain. */
+/** True for a result that is not a real product page at all (article,
+ *  search/category/listing page, or a video/social post). Used for the
+ *  fallback chain. */
 function isBadResult(u: string): boolean {
   if (isArticleUrl(u)) return true;
+  const host = hostOf(u);
+  if (
+    host === "youtube.com" ||
+    host === "www.youtube.com" ||
+    host === "facebook.com" ||
+    host === "www.facebook.com" ||
+    host === "reddit.com" ||
+    host === "www.reddit.com" ||
+    host === "twitter.com" ||
+    host === "www.twitter.com" ||
+    host === "x.com" ||
+    host === "www.x.com" ||
+    host === "instagram.com" ||
+    host === "www.instagram.com" ||
+    host === "pinterest.com" ||
+    host === "www.pinterest.com" ||
+    host === "bgr.com" ||
+    host === "www.bgr.com" ||
+    host === "popsugar.com" ||
+    host === "www.popsugar.com" ||
+    host === "theverge.com" ||
+    host === "www.theverge.com" ||
+    host === "wired.com" ||
+    host === "www.wired.com"
+  ) {
+    return true;
+  }
   try {
     return isListingPath(new URL(u).pathname.toLowerCase());
   } catch {
@@ -498,44 +563,18 @@ export async function* streamFindGifts(
     return;
   }
 
-  // 1. Think: stream the agent's opening plan. The free model can spend
-  // its whole budget reasoning and yield no text at all; if the stream
-  // produces nothing, fall back to a plain plan sentence so the chat
-  // never starts with a silent empty bubble.
-  let gotIntro = false;
-  try {
-    for await (const chunk of kiloStream(
-      keys.kiloKey,
-      "You are a gift-finding agent. Reply in 1-2 short sentences, plain words, first person.",
-      `Write your plan for this gift search in 1-2 short sentences. Say what you will search for and how you will pick. Brief: ${brief}`,
-      300,
-    )) {
-      gotIntro = true;
-      yield { type: "message", text: chunk };
-    }
-  } catch {
-    // Fall through to the fallback below.
-  }
-  if (!gotIntro) {
-    yield { type: "message", text: `I'll search the web for ${interest} gifts for ${who} in your budget, then pick the best ones.` };
-  }
+  // 1. Think: a plain plan sentence. Static, not a model call, so the chat
+  // never stalls or fails before the search even starts.
+  yield { type: "message", text: `I'll search the web for ${interest} gifts for ${who} in your budget, then pick the best ones.` };
   yield { type: "message_done" };
 
   let gifts: FoundGift[] = [];
 
-  // 2. Act: search the web (tool). Kilo writes the queries, Firecrawl runs them.
-  // The queries must find specific products for sale, not gift guides —
-  // "best gifts" phrasing returns blog articles, which are useless as gifts.
-  const qText = await kiloChat(
-    keys.kiloKey,
-    "You write web search queries that find specific products for sale on online shops. Reply with JSON only.",
-    `Based on this gift brief, write 3 different web search queries that find SPECIFIC products for sale on a shop in the shopper's country (${ctx.shops}). Each query must name a concrete product type and the budget in ${ctx.currency}, for example 'Anker portable charger under ${ctx.symbol}2000 buy' or 'wireless earbuds under ${ctx.symbol}2000 ${ctx.code}'. Do NOT use 'best gifts', 'gift guide', 'gift ideas', 'top picks' or 'best tech gifts' phrasing — those return blog articles and gift guides, not product pages. Reply with JSON only: {"queries": ["...", "...", "..."]}\n\nBrief: ${brief}`,
-  );
-  const parsed = parseJsonBlock(qText) as { queries?: unknown };
-  const queries = (Array.isArray(parsed.queries) ? parsed.queries : [])
-    .map((q) => String(q ?? "").trim())
-    .filter(Boolean)
-    .slice(0, 3);
+  // 2. Act: search the web (tool). Queries are built from the answers, not
+  // written by a model — deterministic, instant, and they find specific
+  // products for sale, not gift guides ("best gifts" phrasing returns blog
+  // articles, which are useless as gifts).
+  const queries = buildQueries(interest, budget, ctx);
   if (queries.length === 0) throw new Error("no queries");
 
   yield {
@@ -545,45 +584,58 @@ export async function* streamFindGifts(
     input: { queries },
   };
   const batches = await Promise.all(
-    queries.map((q) => firecrawlSearch(keys.firecrawlKey as string, q, 5).catch(() => ({ web: [], images: [] }))),
+    queries.map((q) => firecrawlSearch(keys.firecrawlKey as string, q, 10).catch(() => ({ web: [], images: [] }))),
   );
   const seen = new Set<string>();
-  const allResults = batches
+  let allResults = batches
     .flatMap((b) => b.web)
     .filter((r) => {
       if (seen.has(r.url)) return false;
       seen.add(r.url);
       return true;
     });
+  // If the first search found too few real product pages, try once more
+  // with a broader query so the run does not fail on thin results.
+  const productCount = allResults.filter((r) => isProductPageUrl(r.url)).length;
+  if (productCount < 3) {
+    const retry = await firecrawlSearch(
+      keys.firecrawlKey as string,
+      `${interest} ${budgetPhrase(budget, ctx)} buy ${ctx.code}`.trim(),
+      10,
+    ).catch(() => ({ web: [], images: [] as { url: string; imageUrl: string }[] }));
+    for (const r of retry.web) {
+      if (!seen.has(r.url)) {
+        seen.add(r.url);
+        allResults.push(r);
+      }
+    }
+    batches.push(retry);
+  }
   // Prefer real product pages over blog articles, search pages and
   // collections. Only product pages go to the picker, so Kilo can pick
   // 6 real products without being told to avoid the very links it sees.
-  // Fall back to looser lists only if the strict filter leaves too few.
+  // Fall back to the clean list (no articles, no listing pages, no video
+  // or social links) if the strict filter leaves too few. NEVER fall back
+  // to all results — a search page or a YouTube video is not a gift, and
+  // showing 3 good cards beats 6 junk ones.
   // Also drop results whose title is just a URL (a search-engine stub).
   const titled = allResults.filter((r) => !/^https?:\/\//i.test(r.title.trim()));
   const productResults = titled.filter((r) => isProductPageUrl(r.url));
   const cleanResults = titled.filter((r) => !isBadResult(r.url));
-  const webResults = (
-    productResults.length >= 3
-      ? productResults
-      : cleanResults.length >= 3
-        ? cleanResults
-        : titled
-  ).slice(0, 6);
+  const webResults = (productResults.length >= 3 ? productResults : cleanResults).slice(0, 6);
   const imageByUrl = new Map<string, string>();
-  const imagesByHost = new Map<string, string>();
   for (const b of batches) {
     for (const img of b.images) {
       const abs = absoluteImageUrl(img.imageUrl, img.url);
       if (!abs) continue;
       if (!imageByUrl.has(normalizeUrl(img.url))) imageByUrl.set(normalizeUrl(img.url), abs);
-      const h = hostOf(img.url);
-      if (h && !imagesByHost.has(h)) imagesByHost.set(h, abs);
     }
   }
-  /** Best photo for a product URL: exact page match, else any image from the same site. */
-  const photoFor = (url: string): string | undefined =>
-    imageByUrl.get(normalizeUrl(url)) ?? imagesByHost.get(hostOf(url));
+  /** Best photo for a product URL: only an image from that exact page.
+   *  No same-site fallback — it picks the first image on the shop, which
+   *  is often a different product (e.g. a smart bulb on an earbuds card).
+   *  A missing photo falls back to the scrape's ogImage, then a placeholder. */
+  const photoFor = (url: string): string | undefined => imageByUrl.get(normalizeUrl(url));
   yield {
     type: "tool_result",
     id: "search-web",
@@ -593,6 +645,9 @@ export async function* streamFindGifts(
   if (webResults.length === 0) throw new Error("no search results");
 
   // 3. Act: pick the best gifts (tool). Kilo ranks and writes why each fits.
+  // The pick is best-effort with a 25s cap: if the model is slow, errors,
+  // or returns bad JSON, the run does NOT fail — the top search results
+  // fill the cards instead, so the user still gets 6 real gifts.
   yield {
     type: "tool",
     id: "pick-gifts",
@@ -606,22 +661,32 @@ export async function* streamFindGifts(
       return `${i + 1}. ${r.title} — ${r.url}${desc}${hasPhoto}`;
     })
     .join("\n");
-  const gText = await kiloChat(
-    keys.kiloKey,
-    "You pick the best real gifts from web search results. Reply with JSON only.",
-    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Use ONLY the URLs listed above, copied exactly — never invent a link, never use an Amazon search URL (amazon.com/s?k=...), never use a homepage, never use a blog article, gift guide, listicle or search results page — only a specific product page on a shop in ${ctx.code}. Prefer products marked [has photo] and results that show a price in ${ctx.currency} (${ctx.symbol}) in the snippet. For each, give name, brand (shop or brand, or the site domain), price in ${ctx.currency} if the snippet shows one (else null), the product URL (copied exactly from the list), and a 1-sentence "why" explaining why this gift suits this person (no "Why this suits:" label, just the sentence). Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
-    6000,
-  );
-  const picked = parseJsonBlock(gText) as {
-    gifts?: { name?: string; brand?: string; price?: string | null; url?: string; why?: string }[];
-  };
+  type PickedGift = { name?: string; brand?: string; price?: string | null; url?: string; why?: string };
+  let pickedList: PickedGift[] = [];
+  try {
+    const gText = await Promise.race([
+      kiloChat(
+        keys.kiloKey,
+        "You pick the best real gifts from web search results. Reply with JSON only.",
+        `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Use ONLY the URLs listed above, copied exactly — never invent a link, never use an Amazon search URL (amazon.com/s?k=...), never use a homepage, never use a blog article, gift guide, listicle or search results page — only a specific product page on a shop in ${ctx.code}. Prefer products marked [has photo] and results that show a price in ${ctx.currency} (${ctx.symbol}) in the snippet. For each, give name, brand (shop or brand, or the site domain), price in ${ctx.currency} if the snippet shows one (else null), the product URL (copied exactly from the list), and a 1-sentence "why" explaining why this gift suits this person (no "Why this suits:" label, just the sentence). Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
+        6000,
+      ),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("pick timeout")), 25000)),
+    ]);
+    const picked = parseJsonBlock(gText) as { gifts?: PickedGift[] };
+    if (Array.isArray(picked.gifts)) pickedList = picked.gifts;
+  } catch {
+    // Model slow or bad JSON — fall through with an empty pick list; the
+    // fill loop below populates the cards from the search results.
+    pickedList = [];
+  }
   // Kilo sometimes invents links. Only keep gifts whose URL is a real
   // Firecrawl search result (exact match, else same site). Anything else
   // is dropped, and unused search results fill the gap, so every card
   // links to a real product page.
   const resultByUrl = new Map(webResults.map((r) => [normalizeUrl(r.url), r]));
   const usedUrls = new Set<string>();
-  gifts = (Array.isArray(picked.gifts) ? picked.gifts : [])
+  gifts = pickedList
     .filter((g) => g?.name && g?.url)
     .slice(0, 6)
     .map((g) => {
@@ -687,27 +752,11 @@ export async function* streamFindGifts(
   if (gifts.length === 0) throw new Error("no gifts picked");
 
   // 4. Answer: stream each gift as a card, then a closing message.
+  // Static closing, not a model call — the run ends fast and cannot fail here.
   for (const gift of gifts) {
     yield { type: "gift", gift };
   }
-  let gotClosing = false;
-  try {
-    const top = gifts[0];
-    for await (const chunk of kiloStream(
-      keys.kiloKey,
-      "You are a gift-finding agent. Reply in 1-2 short sentences, plain words, first person.",
-      `Write a 1-2 sentence closing message. Say you found ${gifts.length} gifts and name the top pick${top ? ` (${top.name})` : ""} and why it is a great fit. Brief: ${brief}`,
-      300,
-    )) {
-      gotClosing = true;
-      yield { type: "message", text: chunk };
-    }
-  } catch {
-    // Fall through to the fallback below.
-  }
-  if (!gotClosing) {
-    yield { type: "message", text: `Here are ${gifts.length} gifts that fit — tap one to see it.` };
-  }
+  yield { type: "message", text: `Here are ${gifts.length} gifts that fit — tap one to see it.` };
   yield { type: "message_done" };
   yield { type: "done" };
 }
