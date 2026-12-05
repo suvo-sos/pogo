@@ -222,6 +222,40 @@ async function firecrawlSearch(
   return { web, images };
 }
 
+/** Scrape one product page for its real price and main photo.
+ *  Returns {} on any failure so a bad page never kills the run. */
+async function firecrawlScrape(
+  key: string,
+  url: string,
+): Promise<{ price?: string; image?: string }> {
+  try {
+    const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ url, formats: ["markdown"], onlyMainContent: true }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return {};
+    const data = (await res.json()) as {
+      data?: {
+        markdown?: string;
+        metadata?: { ogImage?: string; "og:image"?: string; title?: string };
+      };
+    };
+    const md = String(data?.data?.markdown ?? "");
+    // Prefer a price near the word "price"; else the first $ amount.
+    let price: string | undefined;
+    const nearPrice = md.match(/price[^$\n]{0,60}\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/i);
+    if (nearPrice) price = `$${nearPrice[1]}`;
+    if (!price) price = extractPrice(md);
+    const image =
+      data?.data?.metadata?.ogImage || data?.data?.metadata?.["og:image"] || undefined;
+    return { price, image };
+  } catch {
+    return {};
+  }
+}
+
 export async function* streamFindGifts(
   answers: GiftAnswers,
   keys: { kiloKey?: string; firecrawlKey?: string },
@@ -389,6 +423,19 @@ export async function* streamFindGifts(
       source: "firecrawl",
     });
   }
+  // Enrich every gift with its real price and main photo by scraping the
+  // product page. A scrape that fails just leaves the search data in place.
+  const enriched = await Promise.all(
+    gifts.map(async (g) => {
+      const s = await firecrawlScrape(keys.firecrawlKey as string, g.url);
+      return {
+        ...g,
+        price: s.price ?? g.price,
+        image: s.image ?? g.image,
+      };
+    }),
+  );
+  gifts = enriched;
   yield {
     type: "tool_result",
     id: "pick-gifts",

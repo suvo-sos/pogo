@@ -100,9 +100,12 @@ function GiftCard({ gift }: { gift: ChatGift }) {
       <GiftPhoto gift={gift} />
       <div style={{ padding: 14 }}>
         <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
-        <div style={{ marginTop: 5, fontSize: 13, color: "oklch(0.85 0.03 100 / .7)" }}>
-          {[gift.brand, gift.price].filter(Boolean).join(" · ")}
-        </div>
+        {gift.brand ? (
+          <div style={{ marginTop: 5, fontSize: 13, color: "oklch(0.85 0.03 100 / .7)" }}>{gift.brand}</div>
+        ) : null}
+        {gift.price ? (
+          <div style={{ marginTop: 6, fontSize: 18, color: "#ffb703", fontWeight: 800 }}>{gift.price}</div>
+        ) : null}
         {gift.why ? (
           <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .85)" }}>
             {gift.why}
