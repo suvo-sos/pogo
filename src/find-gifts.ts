@@ -837,23 +837,43 @@ function detectSocialPlatform(input: string): {
 
 /** Pull post photos out of a profile page's HTML: image URLs that look
  *  like real post photos (not icons, avatars, logos or tracking pixels),
- *  with their alt text as the caption. Takes up to 5. */
+ *  with their alt text as the caption. Takes up to 5. Instagram and X
+ *  render most photos with JavaScript, so the HTML may have no <img>
+ *  tags — the raw page text is also scanned for CDN image URLs. */
 function extractProfilePhotos(html: string, pageUrl: string): { imageUrl: string; caption: string }[] {
   const seen = new Set<string>();
   const photos: { imageUrl: string; caption: string }[] = [];
+  const isPostPhoto = (abs: string): boolean => {
+    if (isBadImageUrl(abs)) return false;
+    const lower = abs.toLowerCase();
+    // Skip icons, avatars, logos and UI art — only real post photos.
+    if (/(icon|logo|avatar|profile_pic|sprite|badge|emoji)/.test(lower)) return false;
+    return true;
+  };
+  // 1. Real <img> tags, with their alt text as the caption.
   const imgRe = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
   let m: RegExpExecArray | null;
   while ((m = imgRe.exec(html)) && photos.length < 5) {
-    const src = m[1];
-    const abs = absoluteImageUrl(src, pageUrl);
-    if (!abs || seen.has(abs)) continue;
-    if (isBadImageUrl(abs)) continue;
-    const lower = abs.toLowerCase();
-    // Skip icons, avatars, logos and UI art — only real post photos.
-    if (/(icon|logo|avatar|profile_pic|sprite|badge|emoji)/.test(lower)) continue;
+    const abs = absoluteImageUrl(m[1], pageUrl);
+    if (!abs || seen.has(abs) || !isPostPhoto(abs)) continue;
     seen.add(abs);
     const alt = m[0].match(/alt=["']([^"']*)["']/i)?.[1] ?? "";
     photos.push({ imageUrl: abs, caption: alt.trim().slice(0, 200) });
+  }
+  // 2. CDN image URLs embedded in the page text (JSON blobs, srcset).
+  // This catches photos on JS-rendered profiles where <img> tags are
+  // absent from the scraped HTML.
+  if (photos.length < 5) {
+    const urlRe = /https?:\/\/[^\s"'\\]+\.(?:jpg|jpeg|webp)(?:\?[^\s"'\\]*)?/gi;
+    let u: RegExpExecArray | null;
+    while ((u = urlRe.exec(html)) && photos.length < 5) {
+      const abs = u[0].replace(/\\u002F/g, "/");
+      if (seen.has(abs) || !isPostPhoto(abs)) continue;
+      // Prefer the platform's own CDN (real post photos live there).
+      if (!/cdninstagram|fbcdn|pbs\.twimg|video\.twimg|tiktokcdn|tiktok\.com/i.test(abs)) continue;
+      seen.add(abs);
+      photos.push({ imageUrl: abs, caption: "" });
+    }
   }
   return photos;
 }
@@ -936,6 +956,27 @@ async function readSocialProfile(social: string, firecrawlKey: string): Promise<
       }
     } catch {
       // Nothing readable.
+    }
+  }
+  // Photos fallback: if the page gave no photos, use the images a web
+  // search returns for the profile (the search's images source carries
+  // the profile's public photos).
+  if (photos.length === 0) {
+    try {
+      const results = await firecrawlSearch(
+        firecrawlKey,
+        `"${detected.handle}" ${detected.platform}`,
+        { limit: 5 },
+      );
+      for (const img of results.images) {
+        if (photos.length >= 5) break;
+        const abs = absoluteImageUrl(img.imageUrl, img.url);
+        if (!abs || isBadImageUrl(abs)) continue;
+        if (/(icon|logo|avatar|profile_pic|sprite|badge|emoji)/i.test(abs.toLowerCase())) continue;
+        photos.push({ imageUrl: abs, caption: "" });
+      }
+    } catch {
+      // No photos available.
     }
   }
   if (!text.trim() && photos.length === 0) return null;
