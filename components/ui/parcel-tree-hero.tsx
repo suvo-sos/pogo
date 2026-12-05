@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { playClick } from "@/lib/sound";
+import { SlideUpText } from "@/components/ui/slide-up-text";
 
 export type Parcel = {
   id: string;
@@ -677,13 +678,15 @@ export function ParcelTreeHero({
                   textShadow: "0 8px 24px rgb(0 0 0 / .65), 0 2px 8px rgb(0 0 0 / .5), 0 0 5px rgb(0 0 0 / .55)",
                 }}
               >
-                {String(title)
-                  .split("\n")
-                  .map((line, i) => (
-                    <span key={i} style={{ display: "block", whiteSpace: "nowrap" }}>
-                      {line}
-                    </span>
-                  ))}
+                <SlideUpText
+                  split="lines"
+                  delay={1.7}
+                  stagger={0.15}
+                  className="items-center"
+                  wordClass="whitespace-nowrap"
+                >
+                  {String(title)}
+                </SlideUpText>
               </h2>
             ) : null}
             {action ? <div style={{ position: "absolute", top: "81%" }}>{action}</div> : null}
