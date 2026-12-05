@@ -172,7 +172,11 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
     const el = trackRef.current;
     if (!el) return;
     drag.current = { startX: e.clientX, startLeft: el.scrollLeft, active: true, moved: false };
-    el.setPointerCapture(e.pointerId);
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // Pointer capture is best-effort; the drag still works via bubbling.
+    }
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = trackRef.current;

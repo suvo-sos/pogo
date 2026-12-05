@@ -209,43 +209,84 @@ function isArticleUrl(u: string): boolean {
 }
 
 /** True only for a specific product page on a shop. Rejects search pages,
- *  collection/category pages, blog articles, guides, and social posts. */
+ *  collection/category/browse pages, blog articles, guides, and social
+ *  posts. Major shops get a strict per-domain product pattern; other
+ *  shops fall back to a general blacklist. */
 function isProductPageUrl(u: string): boolean {
+  const host = hostOf(u);
   const lower = u.toLowerCase();
-  // Reject non-product pages.
+  // Content and social sites are never product pages.
   if (
-    lower.includes("/s?k=") ||
-    lower.includes("/s?") ||
-    lower.includes("/search") ||
-    lower.includes("searchpage") ||
-    lower.includes("/collections/") ||
-    lower.includes("/collection/") ||
-    lower.includes("/c/kp/") ||
-    lower.includes("/category") ||
-    lower.includes("/categories/") ||
-    lower.includes("/market/") ||
-    lower.includes("/blog") ||
-    lower.includes("/article") ||
-    lower.includes("/news/") ||
-    lower.includes("/guide") ||
-    lower.includes("/list/") ||
-    lower.includes("/groups/") ||
-    lower.includes("/posts/") ||
-    lower.includes("facebook.com") ||
-    lower.includes("reddit.com") ||
-    lower.includes("twitter.com") ||
-    lower.includes("x.com") ||
-    lower.includes("instagram.com") ||
-    lower.includes("pinterest.com") ||
-    lower.includes("youtube.com")
+    host === "bgr.com" ||
+    host === "www.bgr.com" ||
+    host === "popsugar.com" ||
+    host === "www.popsugar.com" ||
+    host === "theverge.com" ||
+    host === "www.theverge.com" ||
+    host === "wired.com" ||
+    host === "www.wired.com" ||
+    host === "facebook.com" ||
+    host === "www.facebook.com" ||
+    host === "reddit.com" ||
+    host === "www.reddit.com" ||
+    host === "twitter.com" ||
+    host === "www.twitter.com" ||
+    host === "x.com" ||
+    host === "www.x.com" ||
+    host === "instagram.com" ||
+    host === "www.instagram.com" ||
+    host === "pinterest.com" ||
+    host === "www.pinterest.com" ||
+    host === "youtube.com" ||
+    host === "www.youtube.com"
   ) {
     return false;
   }
-  // Must be a real page, not a homepage.
+  // Strict product pattern per major shop.
+  if (host.endsWith("amazon.com")) {
+    return /\/dp\/[A-Z0-9]{10}/i.test(u) || /\/gp\/product\/[A-Z0-9]{10}/i.test(u);
+  }
+  if (host.endsWith("ebay.com")) {
+    return /\/itm\//i.test(u);
+  }
+  if (host.endsWith("walmart.com")) {
+    return /\/ip\//i.test(u);
+  }
+  if (host.endsWith("target.com")) {
+    return /\/p\//i.test(u);
+  }
+  if (host.endsWith("bestbuy.com")) {
+    return /\/site\/[^/]+\/\d+\.p/i.test(u);
+  }
+  if (host.endsWith("etsy.com")) {
+    return /\/listing\//i.test(u);
+  }
+  // Other shops: reject non-product paths, accept a real page.
   try {
     const p = new URL(u);
-    const path = p.pathname.replace(/\/+$/, "");
-    return path !== "" && path !== "/";
+    const path = p.pathname.toLowerCase();
+    if (
+      path.startsWith("/s/") ||
+      path.startsWith("/search") ||
+      path.includes("/collections/") ||
+      path.includes("/collection/") ||
+      path.includes("/browse/") ||
+      path.includes("/c/kp/") ||
+      path.includes("/category") ||
+      path.includes("/categories/") ||
+      path.includes("/market/") ||
+      path.includes("/blog") ||
+      path.includes("/article") ||
+      path.includes("/news/") ||
+      path.includes("/guide") ||
+      path.includes("/list/") ||
+      path.includes("/groups/") ||
+      path.includes("/posts/")
+    ) {
+      return false;
+    }
+    const clean = p.pathname.replace(/\/+$/, "");
+    return clean !== "" && clean !== "/";
   } catch {
     return false;
   }
