@@ -162,6 +162,29 @@ function normalizeUrl(u: string): string {
   }
 }
 
+/** Pull a $ price out of a snippet, e.g. "$23.99". */
+function extractPrice(text: string | undefined): string | undefined {
+  if (!text) return undefined;
+  const m = text.match(/\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/);
+  return m ? `$${m[1]}` : undefined;
+}
+
+/** Strip a leading "Why this suits:" style label Kilo sometimes adds. */
+function cleanWhy(why: string | undefined): string | undefined {
+  if (!why) return undefined;
+  const cleaned = why.replace(/^\s*(why (this|it) suits[^:]*:|why it'?s (a )?great[^:]*:)\s*/i, "").trim();
+  return cleaned || why;
+}
+
+/** Host of a URL, for the image/domain fallbacks. */
+function hostOf(u: string): string {
+  try {
+    return new URL(u).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
 type WebResult = { title: string; url: string; description?: string };
 
 async function firecrawlSearch(
@@ -223,7 +246,11 @@ export async function* streamFindGifts(
     return;
   }
 
-  // 1. Think: stream the agent's opening plan.
+  // 1. Think: stream the agent's opening plan. The free model can spend
+  // its whole budget reasoning and yield no text at all; if the stream
+  // produces nothing, fall back to a plain plan sentence so the chat
+  // never starts with a silent empty bubble.
+  let gotIntro = false;
   try {
     for await (const chunk of kiloStream(
       keys.kiloKey,
@@ -231,9 +258,13 @@ export async function* streamFindGifts(
       `Write your plan for this gift search in 1-2 short sentences. Say what you will search for and how you will pick. Brief: ${brief}`,
       300,
     )) {
+      gotIntro = true;
       yield { type: "message", text: chunk };
     }
   } catch {
+    // Fall through to the fallback below.
+  }
+  if (!gotIntro) {
     yield { type: "message", text: `I'll search the web for ${interest} gifts for ${who} in your budget, then pick the best ones.` };
   }
   yield { type: "message_done" };
@@ -272,9 +303,17 @@ export async function* streamFindGifts(
     })
     .slice(0, 6);
   const imageByUrl = new Map<string, string>();
+  const imagesByHost = new Map<string, string>();
   for (const b of batches) {
-    for (const img of b.images) imageByUrl.set(normalizeUrl(img.url), img.imageUrl);
+    for (const img of b.images) {
+      if (!imageByUrl.has(normalizeUrl(img.url))) imageByUrl.set(normalizeUrl(img.url), img.imageUrl);
+      const h = hostOf(img.url);
+      if (h && !imagesByHost.has(h)) imagesByHost.set(h, img.imageUrl);
+    }
   }
+  /** Best photo for a product URL: exact page match, else any image from the same site. */
+  const photoFor = (url: string): string | undefined =>
+    imageByUrl.get(normalizeUrl(url)) ?? imagesByHost.get(hostOf(url));
   yield {
     type: "tool_result",
     id: "search-web",
@@ -299,25 +338,57 @@ export async function* streamFindGifts(
   const gText = await kiloChat(
     keys.kiloKey,
     "You pick the best real gifts from web search results. Reply with JSON only.",
-    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Prefer real product pages (shops, Amazon, brand stores) over articles. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL, and a 1-sentence "why" explaining why this gift suits this person. Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
+    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Use ONLY the URLs listed above, copied exactly — never invent a link, never use an Amazon search URL (amazon.com/s?k=...), never use a homepage. Prefer results that show a price in the snippet. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL (copied exactly from the list), and a 1-sentence "why" explaining why this gift suits this person (no "Why this suits:" label, just the sentence). Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
     8000,
   );
   const picked = parseJsonBlock(gText) as {
     gifts?: { name?: string; brand?: string; price?: string | null; url?: string; why?: string }[];
   };
+  // Kilo sometimes invents links. Only keep gifts whose URL is a real
+  // Firecrawl search result (exact match, else same site). Anything else
+  // is dropped, and unused search results fill the gap, so every card
+  // links to a real product page.
+  const resultByUrl = new Map(webResults.map((r) => [normalizeUrl(r.url), r]));
+  const usedUrls = new Set<string>();
   gifts = (Array.isArray(picked.gifts) ? picked.gifts : [])
     .filter((g) => g?.name && g?.url)
     .slice(0, 6)
-    .map((g, i) => ({
-      id: `fc-${i}`,
-      name: String(g.name),
-      brand: g.brand ? String(g.brand) : undefined,
-      price: g.price ? String(g.price) : undefined,
-      url: String(g.url),
-      image: imageByUrl.get(normalizeUrl(String(g.url))),
-      why: g.why ? String(g.why) : undefined,
-      source: "firecrawl" as const,
-    }));
+    .map((g) => {
+      const norm = normalizeUrl(String(g.url));
+      let result = resultByUrl.get(norm);
+      if (!result) {
+        const h = hostOf(String(g.url));
+        result = h ? webResults.find((r) => hostOf(r.url) === h) : undefined;
+      }
+      if (!result) return null;
+      usedUrls.add(normalizeUrl(result.url));
+      return {
+        id: `fc-${usedUrls.size}`,
+        name: String(g.name),
+        brand: g.brand ? String(g.brand) : undefined,
+        price: g.price ? String(g.price) : extractPrice(result.description),
+        url: result.url,
+        image: photoFor(result.url),
+        why: cleanWhy(g.why ? String(g.why) : undefined),
+        source: "firecrawl" as const,
+      };
+    })
+    .filter((g): g is FoundGift => g !== null);
+  for (const r of webResults) {
+    if (gifts.length >= 6) break;
+    if (usedUrls.has(normalizeUrl(r.url))) continue;
+    usedUrls.add(normalizeUrl(r.url));
+    gifts.push({
+      id: `fc-${usedUrls.size}`,
+      name: r.title,
+      brand: hostOf(r.url).replace(/^www\./, ""),
+      price: extractPrice(r.description),
+      url: r.url,
+      image: photoFor(r.url),
+      why: `A practical ${interest} pick for ${who} that fits the budget.`,
+      source: "firecrawl",
+    });
+  }
   yield {
     type: "tool_result",
     id: "pick-gifts",
@@ -330,6 +401,7 @@ export async function* streamFindGifts(
   for (const gift of gifts) {
     yield { type: "gift", gift };
   }
+  let gotClosing = false;
   try {
     const top = gifts[0];
     for await (const chunk of kiloStream(
@@ -338,9 +410,13 @@ export async function* streamFindGifts(
       `Write a 1-2 sentence closing message. Say you found ${gifts.length} gifts and name the top pick${top ? ` (${top.name})` : ""} and why it is a great fit. Brief: ${brief}`,
       300,
     )) {
+      gotClosing = true;
       yield { type: "message", text: chunk };
     }
   } catch {
+    // Fall through to the fallback below.
+  }
+  if (!gotClosing) {
     yield { type: "message", text: `Here are ${gifts.length} gifts that fit — tap one to see it.` };
   }
   yield { type: "message_done" };
