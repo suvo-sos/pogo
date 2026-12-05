@@ -116,12 +116,12 @@ function buildQueries(
     }
     return terms.slice(0, 3).map((p, i) => `${p} ${bp} ${shopHints[i] ?? ""} buy`.trim().replace(/\s+/g, " "));
   }
-  // No social profile and no interests: generic gift searches in budget.
-  return [
-    `best gifts ${bp} ${shop1} buy`,
-    `popular gifts ${bp} ${shop2} buy`,
-    `unique gift ideas ${bp} ${shop1} buy`,
-  ].map((q) => q.trim().replace(/\s+/g, " "));
+  // No social profile and no interests: search for specific popular gift
+  // products, NOT generic "best gifts" phrasing — that returns list
+  // articles and shop search pages, not product pages. Specific product
+  // queries are what make the results real products.
+  const DEFAULT_PRODUCTS = ["wireless earbuds", "scented candle", "leather wallet"];
+  return DEFAULT_PRODUCTS.map((p, i) => `${p} ${bp} ${shopHints[i] ?? ""} buy`.trim().replace(/\s+/g, " "));
 }
 
 function titleCase(s: string): string {
@@ -380,6 +380,9 @@ function isProductPageUrl(u: string): boolean {
 
 /** True for a search / category / listing / filters page — never a product. */
 function isListingPath(path: string): boolean {
+  // Amazon /gp/ pages are lists (most-gifted, bestsellers) EXCEPT
+  // /gp/product/ which is a real product page.
+  if (path.startsWith("/gp/") && !path.startsWith("/gp/product/")) return true;
   return (
     path === "/s" ||
     path.startsWith("/s/") ||
@@ -395,6 +398,7 @@ function isListingPath(path: string): boolean {
     path.includes("/categories/") ||
     path.includes("/market/") ||
     path.includes("/filters") ||
+    path.includes("/gift-card") ||
     path.includes("/blog") ||
     path.includes("/article") ||
     path.includes("/news/") ||
@@ -492,13 +496,30 @@ async function firecrawlSearch(
   return { web, images };
 }
 
+/** True for a tracking pixel, loading spinner, or placeholder image —
+ *  never a real product photo. Amazon search results are full of these. */
+function isBadImageUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    lower.includes("1x1") ||
+    lower.includes("pixel") ||
+    lower.includes("tracking") ||
+    lower.includes("loading") ||
+    lower.includes("spinner") ||
+    lower.includes("blank") ||
+    lower.includes("transparent") ||
+    lower.includes("placeholder")
+  );
+}
+
 /** Resolve a possibly-relative image URL against the product page URL. */
 function absoluteImageUrl(img: string | undefined, pageUrl: string): string | undefined {
   if (!img) return undefined;
   const src = img.trim();
   if (!src || src.startsWith("data:") || src.startsWith("blob:")) return undefined;
   try {
-    return new URL(src, pageUrl).toString();
+    const abs = new URL(src, pageUrl).toString();
+    return isBadImageUrl(abs) ? undefined : abs;
   } catch {
     return undefined;
   }
@@ -521,6 +542,11 @@ function pickPhotoFromHtml(html: string, pageUrl: string): string | undefined {
       lower.includes("favicon") ||
       lower.includes("sprite") ||
       lower.includes("placeholder") ||
+      lower.includes("loading") ||
+      lower.includes("spinner") ||
+      lower.includes("tracking") ||
+      lower.includes("blank") ||
+      lower.includes("transparent") ||
       lower.endsWith(".svg") ||
       lower.includes("1x1") ||
       lower.includes("pixel")
