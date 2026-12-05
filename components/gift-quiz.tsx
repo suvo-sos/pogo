@@ -1573,8 +1573,8 @@ export function GiftQuiz() {
 
       {step.kind === "social" ? (
         <>
-          <h2 style={{ fontFamily: "'Fraunces', 'Georgia', serif", fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
-            Their social media
+          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
+            Paste The Social Media Of the person You wanted to Gift
           </h2>
           <div style={{ height: 30 }} />
           <input
