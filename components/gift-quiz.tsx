@@ -1635,7 +1635,7 @@ export function GiftQuiz() {
               </div>
             ) : null;
           })()}
-          <div style={{ marginTop: 18, display: "flex", justifyContent: "center", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ marginTop: 18, display: "flex", justifyContent: "center", alignItems: "center", gap: 12, flexWrap: "nowrap" }}>
             <button
               type="button"
               onClick={() => social.trim() && submitSocial(social.trim())}
@@ -1646,7 +1646,7 @@ export function GiftQuiz() {
                 color: "#ffffff",
                 borderRadius: 999,
                 height: 52,
-                padding: "0 36px",
+                padding: "0 28px",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -1655,6 +1655,9 @@ export function GiftQuiz() {
                 fontWeight: 700,
                 cursor: social.trim() ? "pointer" : "default",
                 opacity: social.trim() ? 1 : 0.45,
+                flexShrink: 1,
+                minWidth: 0,
+                whiteSpace: "nowrap",
               }}
             >
               Continue
@@ -1669,7 +1672,7 @@ export function GiftQuiz() {
                 color: "#1d2b1a",
                 borderRadius: 999,
                 height: 52,
-                padding: "0 24px",
+                padding: "0 20px",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -1677,6 +1680,9 @@ export function GiftQuiz() {
                 fontSize: 15,
                 fontWeight: 700,
                 cursor: "pointer",
+                flexShrink: 1,
+                minWidth: 0,
+                whiteSpace: "nowrap",
               }}
             >
               Skip
