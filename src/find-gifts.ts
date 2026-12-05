@@ -18,7 +18,44 @@ export type GiftAnswers = {
   interest?: string | null;
   occasion?: string | null;
   vibe?: string | null;
+  /** ISO country code from the visitor (CF-IPCountry on the Worker). */
+  country?: string | null;
+  /** Browser locale, e.g. "en-IN". */
+  locale?: string | null;
+  /** IANA timezone, e.g. "Asia/Kolkata". */
+  timeZone?: string | null;
 };
+
+/** Where the user shops: currency + the shops that serve their country.
+ *  The agent searches for products sold there, priced in that currency. */
+const COUNTRY_CONFIG: Record<string, { currency: string; symbol: string; shops: string }> = {
+  IN: { currency: "INR", symbol: "₹", shops: "Amazon.in, Flipkart" },
+  US: { currency: "USD", symbol: "$", shops: "Amazon.com, Walmart, Best Buy, Target" },
+  GB: { currency: "GBP", symbol: "£", shops: "Amazon.co.uk, Argos, Currys" },
+  CA: { currency: "CAD", symbol: "$", shops: "Amazon.ca, Walmart.ca, Best Buy Canada" },
+  AU: { currency: "AUD", symbol: "$", shops: "Amazon.com.au, JB Hi-Fi, Kmart" },
+  DE: { currency: "EUR", symbol: "€", shops: "Amazon.de, MediaMarkt, Otto" },
+  FR: { currency: "EUR", symbol: "€", shops: "Amazon.fr, Fnac, Boulanger" },
+  IT: { currency: "EUR", symbol: "€", shops: "Amazon.it, MediaWorld, Unieuro" },
+  ES: { currency: "EUR", symbol: "€", shops: "Amazon.es, MediaMarkt, El Corte Inglés" },
+  NL: { currency: "EUR", symbol: "€", shops: "Amazon.nl, Bol.com, Coolblue" },
+  JP: { currency: "JPY", symbol: "¥", shops: "Amazon.co.jp, Rakuten, Yodobashi" },
+  BR: { currency: "BRL", symbol: "R$", shops: "Amazon.com.br, Mercado Livre, Magazine Luiza" },
+  MX: { currency: "MXN", symbol: "$", shops: "Amazon.com.mx, Mercado Libre, Liverpool" },
+  AE: { currency: "AED", symbol: "د.إ", shops: "Amazon.ae, Noon" },
+  SG: { currency: "SGD", symbol: "$", shops: "Amazon.sg, Lazada, Shopee" },
+};
+
+function countryContext(answers: GiftAnswers): { code: string; currency: string; symbol: string; shops: string } {
+  const code = String(answers.country ?? "").trim().toUpperCase();
+  const cfg = COUNTRY_CONFIG[code];
+  if (cfg) return { code, ...cfg };
+  // Fall back to the browser locale's region (e.g. "en-IN" -> "IN").
+  const localeRegion = String(answers.locale ?? "").split("-")[1]?.toUpperCase() ?? "";
+  const localeCfg = COUNTRY_CONFIG[localeRegion];
+  if (localeCfg) return { code: localeRegion, ...localeCfg };
+  return { code: code || "US", currency: "USD", symbol: "$", shops: "Amazon.com, Walmart, Best Buy" };
+}
 
 export type FoundGift = {
   id: string;
@@ -162,11 +199,11 @@ function normalizeUrl(u: string): string {
   }
 }
 
-/** Pull a $ price out of a snippet, e.g. "$23.99". */
+/** Pull a price out of a snippet, e.g. "$23.99", "₹1,499", "£19.99", "€24.99". */
 function extractPrice(text: string | undefined): string | undefined {
   if (!text) return undefined;
-  const m = text.match(/\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/);
-  return m ? `$${m[1]}` : undefined;
+  const m = text.match(/(₹|\$|£|€|¥|R\$)\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/);
+  return m ? `${m[1]}${m[2]}` : undefined;
 }
 
 /** Strip a leading "Why this suits:" style label Kilo sometimes adds. */
@@ -380,7 +417,7 @@ async function firecrawlScrape(
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({ url, formats: ["markdown", "html"], onlyMainContent: true }),
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return {};
     const data = (await res.json()) as {
@@ -391,10 +428,10 @@ async function firecrawlScrape(
       };
     };
     const md = String(data?.data?.markdown ?? "");
-    // Prefer a price near the word "price"; else the first $ amount.
+    // Prefer a price near the word "price"; else the first amount.
     let price: string | undefined;
-    const nearPrice = md.match(/price[^$\n]{0,60}\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/i);
-    if (nearPrice) price = `$${nearPrice[1]}`;
+    const nearPrice = md.match(/price[^₹$\n£€¥]{0,60}(₹|\$|£|€|¥|R\$)\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/i);
+    if (nearPrice) price = `${nearPrice[1]}${nearPrice[2]}`;
     if (!price) price = extractPrice(md);
     // Photo: the page's og image first, else the main photo from its HTML.
     const og = absoluteImageUrl(
@@ -417,7 +454,11 @@ export async function* streamFindGifts(
   const interest = answers.interest ?? "anything";
   const occasion = answers.occasion ?? "any occasion";
   const vibe = answers.vibe ?? "any vibe";
-  const brief = `Gift for ${who}. Budget: ${budget}. They are into: ${interest}. Occasion: ${occasion}. Vibe: ${vibe}.`;
+  // The shopper's country (from the browser/IP) decides the currency and
+  // which shops the agent searches, so prices and links are local to them.
+  const ctx = countryContext(answers);
+  const place = `The shopper is in ${ctx.code}. Search for products sold there on ${ctx.shops}, priced in ${ctx.currency} (${ctx.symbol}).`;
+  const brief = `Gift for ${who}. Budget: ${budget}. They are into: ${interest}. Occasion: ${occasion}. Vibe: ${vibe}. ${place}`;
 
   // The agent only finds real gifts through Firecrawl web search. Without
   // the Firecrawl key it cannot search, so it says so plainly instead of
@@ -463,7 +504,7 @@ export async function* streamFindGifts(
   const qText = await kiloChat(
     keys.kiloKey,
     "You write web search queries that find specific products for sale on online shops. Reply with JSON only.",
-    `Based on this gift brief, write 3 different web search queries that find SPECIFIC products for sale on a shop (Amazon, Best Buy, Walmart, a brand store). Each query must name a concrete product type and the budget, for example 'Anker portable charger under $25' or 'wireless earbuds under $25 buy'. Do NOT use 'best gifts', 'gift guide', 'gift ideas', 'top picks' or 'best tech gifts' phrasing — those return blog articles and gift guides, not product pages. Reply with JSON only: {"queries": ["...", "...", "..."]}\n\nBrief: ${brief}`,
+    `Based on this gift brief, write 3 different web search queries that find SPECIFIC products for sale on a shop in the shopper's country (${ctx.shops}). Each query must name a concrete product type and the budget in ${ctx.currency}, for example 'Anker portable charger under ${ctx.symbol}2000 buy' or 'wireless earbuds under ${ctx.symbol}2000 ${ctx.code}'. Do NOT use 'best gifts', 'gift guide', 'gift ideas', 'top picks' or 'best tech gifts' phrasing — those return blog articles and gift guides, not product pages. Reply with JSON only: {"queries": ["...", "...", "..."]}\n\nBrief: ${brief}`,
   );
   const parsed = parseJsonBlock(qText) as { queries?: unknown };
   const queries = (Array.isArray(parsed.queries) ? parsed.queries : [])
@@ -534,14 +575,15 @@ export async function* streamFindGifts(
   const cands = webResults
     .map((r, i) => {
       const desc = r.description ? ` — ${r.description.slice(0, 120)}` : "";
-      return `${i + 1}. ${r.title} — ${r.url}${desc}`;
+      const hasPhoto = photoFor(r.url) ? " [has photo]" : "";
+      return `${i + 1}. ${r.title} — ${r.url}${desc}${hasPhoto}`;
     })
     .join("\n");
   const gText = await kiloChat(
     keys.kiloKey,
     "You pick the best real gifts from web search results. Reply with JSON only.",
-    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Use ONLY the URLs listed above, copied exactly — never invent a link, never use an Amazon search URL (amazon.com/s?k=...), never use a homepage, never use a blog article, gift guide, listicle or search results page — only a specific product page on a shop. Prefer results that show a price in the snippet. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL (copied exactly from the list), and a 1-sentence "why" explaining why this gift suits this person (no "Why this suits:" label, just the sentence). Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
-    8000,
+    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Use ONLY the URLs listed above, copied exactly — never invent a link, never use an Amazon search URL (amazon.com/s?k=...), never use a homepage, never use a blog article, gift guide, listicle or search results page — only a specific product page on a shop in ${ctx.code}. Prefer products marked [has photo] and results that show a price in ${ctx.currency} (${ctx.symbol}) in the snippet. For each, give name, brand (shop or brand, or the site domain), price in ${ctx.currency} if the snippet shows one (else null), the product URL (copied exactly from the list), and a 1-sentence "why" explaining why this gift suits this person (no "Why this suits:" label, just the sentence). Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
+    6000,
   );
   const picked = parseJsonBlock(gText) as {
     gifts?: { name?: string; brand?: string; price?: string | null; url?: string; why?: string }[];

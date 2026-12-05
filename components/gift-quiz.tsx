@@ -531,7 +531,14 @@ function AgentChat({
         const res = await fetch("/api/find-gifts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(answers),
+          body: JSON.stringify({
+            ...answers,
+            locale: typeof navigator !== "undefined" ? navigator.language : undefined,
+            timeZone:
+              typeof Intl !== "undefined"
+                ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                : undefined,
+          }),
         });
         if (!res.ok || !res.body) throw new Error(`find-gifts ${res.status}`);
         const reader = res.body.getReader();

@@ -16,14 +16,21 @@ export default {
 
     if (url.pathname === "/api/find-gifts" && request.method === "POST") {
       const answers = (await request.json().catch(() => ({}))) as Record<string, string | null>;
+      // The visitor's country comes from Cloudflare (CF-IPCountry); the
+      // agent uses it for local currency and shops. The browser's locale
+      // and timezone arrive in the body as a fallback.
+      const country = request.headers.get("CF-IPCountry") ?? undefined;
       const stream = new ReadableStream({
         async start(controller) {
           const encoder = new TextEncoder();
           try {
-            for await (const event of streamFindGifts(answers, {
-              kiloKey: env.KILO_API_KEY,
-              firecrawlKey: env.FIRECRAWL_API_KEY,
-            })) {
+            for await (const event of streamFindGifts(
+              { ...answers, country: answers.country ?? country },
+              {
+                kiloKey: env.KILO_API_KEY,
+                firecrawlKey: env.FIRECRAWL_API_KEY,
+              },
+            )) {
               controller.enqueue(encoder.encode(toSSE(event)));
             }
           } catch (err) {
