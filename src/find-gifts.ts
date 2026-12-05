@@ -87,11 +87,17 @@ function budgetPhrase(budget: string, ctx: { currency: string; symbol: string })
 }
 
 /** 3 search queries built from the answers — no AI call, so the search
- *  starts immediately and cannot fail on a model error. */
-function buildQueries(interest: string, budget: string, ctx: { currency: string; symbol: string; code: string }): string[] {
+ *  starts immediately and cannot fail on a model error. Each query names
+ *  the shop too, so the results lean toward that shop's product pages
+ *  instead of Q&A and list articles. */
+function buildQueries(interest: string, budget: string, ctx: { currency: string; symbol: string; code: string; shops: string }): string[] {
   const products = INTEREST_PRODUCTS[interest] ?? ["gift", "present", "accessory"];
   const bp = budgetPhrase(budget, ctx);
-  return products.slice(0, 3).map((p) => `${p} ${bp} buy`.trim());
+  const shops = ctx.shops.split(",").map((s) => s.trim()).filter(Boolean);
+  const shop1 = shops[0] ?? "";
+  const shop2 = shops[1] ?? shop1;
+  const shopHints = [shop1, shop2, shop1];
+  return products.slice(0, 3).map((p, i) => `${p} ${bp} ${shopHints[i] ?? ""} buy`.trim().replace(/\s+/g, " "));
 }
 
 export type FoundGift = {
@@ -260,35 +266,14 @@ function hostOf(u: string): string {
 }
 
 /** True for blog articles, gift guides and listicles — not product pages. */
-function isArticleUrl(u: string): boolean {
-  const lower = u.toLowerCase();
-  if (
-    lower.includes("/blog") ||
-    lower.includes("/article") ||
-    lower.includes("/news/") ||
-    lower.includes("/guide") ||
-    lower.includes("/list/")
-  ) {
-    return true;
-  }
-  const host = hostOf(u);
-  return (
-    host === "popsugar.com" ||
-    host === "www.popsugar.com" ||
-    host === "theverge.com" ||
-    host === "www.theverge.com" ||
-    host === "wired.com" ||
-    host === "www.wired.com"
-  );
-}
-
-/** True only for a specific product page on a shop. Rejects search pages,
- *  collection/category/browse pages, blog articles, guides, and social
- *  posts. Major shops get a strict per-domain product pattern; other
- *  shops fall back to a general blacklist. */
+/** True only for a specific product page on a KNOWN shop with a strict
+ *  product pattern. Anything else — a category page, a list page, a Q&A
+ *  page, a shop we do not recognise — is rejected. There is no general
+ *  fallback: a clean-looking slug like /earbuds can be a category page,
+ *  and a Q&A title can look like a product, so only a shop's own product
+ *  URL pattern proves it is a product. */
 function isProductPageUrl(u: string): boolean {
   const host = hostOf(u);
-  const lower = u.toLowerCase();
   // Content and social sites are never product pages.
   if (
     host === "bgr.com" ||
@@ -312,11 +297,13 @@ function isProductPageUrl(u: string): boolean {
     host === "pinterest.com" ||
     host === "www.pinterest.com" ||
     host === "youtube.com" ||
-    host === "www.youtube.com"
+    host === "www.youtube.com" ||
+    host === "quora.com" ||
+    host === "www.quora.com"
   ) {
     return false;
   }
-  // Strict product pattern per major shop (all regional domains).
+  // Strict product pattern per shop (all regional domains for Amazon).
   const isAmazon = /(^|\.)amazon\.[a-z]{2,}(\.[a-z]{2})?$/i.test(host);
   if (isAmazon) {
     return /\/dp\/[A-Z0-9]{10}/i.test(u) || /\/gp\/product\/[A-Z0-9]{10}/i.test(u);
@@ -339,84 +326,8 @@ function isProductPageUrl(u: string): boolean {
   if (host.endsWith("etsy.com")) {
     return /\/listing\//i.test(u);
   }
-  // Other shops: reject non-product paths, accept a real page.
-  try {
-    const p = new URL(u);
-    const path = p.pathname.toLowerCase();
-    if (isListingPath(path)) {
-      return false;
-    }
-    const clean = p.pathname.replace(/\/+$/, "");
-    return clean !== "" && clean !== "/";
-  } catch {
-    return false;
-  }
-}
-
-/** True for a search / category / listing / filters page — never a product. */
-function isListingPath(path: string): boolean {
-  return (
-    path === "/s" ||
-    path.startsWith("/s/") ||
-    path.startsWith("/search") ||
-    path.startsWith("/q/") ||
-    path.startsWith("/products/") ||
-    path === "/products" ||
-    path.includes("/collections/") ||
-    path.includes("/collection/") ||
-    path.includes("/browse/") ||
-    path.includes("/c/kp/") ||
-    path.includes("/category") ||
-    path.includes("/categories/") ||
-    path.includes("/market/") ||
-    path.includes("/filters") ||
-    path.includes("/blog") ||
-    path.includes("/article") ||
-    path.includes("/news/") ||
-    path.includes("/guide") ||
-    path.includes("/list/") ||
-    path.includes("/groups/") ||
-    path.includes("/posts/")
-  );
-}
-
-/** True for a result that is not a real product page at all (article,
- *  search/category/listing page, or a video/social post). Used for the
- *  fallback chain. */
-function isBadResult(u: string): boolean {
-  if (isArticleUrl(u)) return true;
-  const host = hostOf(u);
-  if (
-    host === "youtube.com" ||
-    host === "www.youtube.com" ||
-    host === "facebook.com" ||
-    host === "www.facebook.com" ||
-    host === "reddit.com" ||
-    host === "www.reddit.com" ||
-    host === "twitter.com" ||
-    host === "www.twitter.com" ||
-    host === "x.com" ||
-    host === "www.x.com" ||
-    host === "instagram.com" ||
-    host === "www.instagram.com" ||
-    host === "pinterest.com" ||
-    host === "www.pinterest.com" ||
-    host === "bgr.com" ||
-    host === "www.bgr.com" ||
-    host === "popsugar.com" ||
-    host === "www.popsugar.com" ||
-    host === "theverge.com" ||
-    host === "www.theverge.com" ||
-    host === "wired.com" ||
-    host === "www.wired.com"
-  ) {
-    return true;
-  }
-  try {
-    return isListingPath(new URL(u).pathname.toLowerCase());
-  } catch {
-    return true;
-  }
+  // Any other shop: not a proven product page.
+  return false;
 }
 
 type WebResult = { title: string; url: string; description?: string };
@@ -600,7 +511,7 @@ export async function* streamFindGifts(
   if (productCount < 3) {
     const retry = await firecrawlSearch(
       keys.firecrawlKey as string,
-      `${interest} ${budgetPhrase(budget, ctx)} buy ${ctx.code}`.trim(),
+      `${interest} ${budgetPhrase(budget, ctx)} ${ctx.shops.split(",")[0]?.trim() ?? ""} buy`.trim().replace(/\s+/g, " "),
       10,
     ).catch(() => ({ web: [], images: [] as { url: string; imageUrl: string }[] }));
     for (const r of retry.web) {
@@ -611,18 +522,12 @@ export async function* streamFindGifts(
     }
     batches.push(retry);
   }
-  // Prefer real product pages over blog articles, search pages and
-  // collections. Only product pages go to the picker, so Kilo can pick
-  // 6 real products without being told to avoid the very links it sees.
-  // Fall back to the clean list (no articles, no listing pages, no video
-  // or social links) if the strict filter leaves too few. NEVER fall back
-  // to all results — a search page or a YouTube video is not a gift, and
-  // showing 3 good cards beats 6 junk ones.
-  // Also drop results whose title is just a URL (a search-engine stub).
+  // Only strict product pages go to the picker — a shop's own product URL
+  // pattern is the only proof a result is a real product. A category page,
+  // list page, Q&A page or an unknown shop is never a gift, even if it
+  // means fewer cards. Also drop results whose title is just a URL.
   const titled = allResults.filter((r) => !/^https?:\/\//i.test(r.title.trim()));
-  const productResults = titled.filter((r) => isProductPageUrl(r.url));
-  const cleanResults = titled.filter((r) => !isBadResult(r.url));
-  const webResults = (productResults.length >= 3 ? productResults : cleanResults).slice(0, 6);
+  const webResults = titled.filter((r) => isProductPageUrl(r.url)).slice(0, 6);
   const imageByUrl = new Map<string, string>();
   for (const b of batches) {
     for (const img of b.images) {
