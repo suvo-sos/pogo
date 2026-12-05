@@ -893,13 +893,13 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
         />
       </div>
       {gift.loved ? (
-        <div style={{ display: "flex", justifyContent: "center", marginTop: 4, flexShrink: 0 }}>
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 8, flexShrink: 0 }}>
           <span style={{ background: "#ffb703", color: "#1d2b1a", borderRadius: 999, padding: "6px 14px", fontSize: 13, fontWeight: 800 }}>
             ★ Most likely to be loved
           </span>
         </div>
       ) : null}
-      <div style={{ display: "flex", gap: 8, marginTop: 14, flexShrink: 0 }}>
+      <div style={{ display: "flex", gap: 12, marginTop: 20, flexShrink: 0 }}>
         {gift.url ? (
           <a
             href={gift.url}
@@ -908,11 +908,15 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
             onClick={() => playClick()}
             style={{
               flex: 1,
-              background: "#ce7f20",
-              color: "#1d2b1a",
+              background: "#F97316",
+              color: "#ffffff",
               borderRadius: 999,
-              padding: "13px 10px",
-              fontSize: 15,
+              height: 52,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "0 10px",
+              fontSize: 17,
               fontWeight: 700,
               textAlign: "center",
               textDecoration: "none",
@@ -930,11 +934,15 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
           }}
           style={{
             flex: 1,
-            background: "transparent",
-            color: "oklch(0.965 0.022 88)",
-            border: "1px solid oklch(0.965 0.022 88 / .4)",
+            background: "#ffffff",
+            color: "#1d2b1a",
+            border: "none",
             borderRadius: 999,
-            padding: "13px 10px",
+            height: 52,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "0 10px",
             fontSize: 15,
             fontWeight: 700,
             textAlign: "center",
@@ -951,12 +959,12 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
           title={copied ? "Link copied" : "Share this gift"}
           style={{
             flexShrink: 0,
-            width: 48,
-            height: 48,
+            width: 52,
+            height: 52,
             borderRadius: "50%",
-            border: "1px solid oklch(0.965 0.022 88 / .4)",
-            background: copied ? "#ce7f20" : "transparent",
-            color: copied ? "#1d2b1a" : "oklch(0.965 0.022 88)",
+            border: "none",
+            background: copied ? "#F97316" : "#ffffff",
+            color: copied ? "#ffffff" : "#1d2b1a",
             fontSize: 18,
             cursor: "pointer",
             display: "flex",
@@ -967,7 +975,7 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
           {copied ? "✓" : "↗"}
         </button>
       </div>
-      <div style={{ display: "flex", justifyContent: "center", marginTop: 16, flexShrink: 0 }}>
+      <div style={{ display: "flex", justifyContent: "center", marginTop: 20, flexShrink: 0 }}>
         <button
           type="button"
           onClick={onRestart}
