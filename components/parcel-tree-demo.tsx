@@ -133,7 +133,7 @@ box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 14px 26px -12px rgb(0 0 0 / .7)
 @keyframes pth-quiz-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 `;
 
-export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
+export default function Demo({ autoplay = false }: { autoplay?: boolean }) {
   const [openId, setOpenId] = React.useState(null as string | null);
   const [touring, setTouring] = React.useState(autoplay);
   const [cleared, setCleared] = React.useState(false);
