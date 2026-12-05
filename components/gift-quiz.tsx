@@ -2,6 +2,18 @@
 
 import * as React from "react";
 import { playClick } from "@/lib/sound";
+import { HugeiconsIcon } from "@hugeicons/react";
+
+// Huge Icons path data, inlined locally — importing from the
+// @hugeicons/core-free-icons barrel pulls in 12k icon files and the
+// build hits EMFILE (too many open files). Same artwork, no barrel.
+const ArrowRight01Icon = [
+  ["path", { d: "M9.00005 6C9.00005 6 15 10.4189 15 12C15 13.5812 9 18 9 18", stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "1.5", key: "0" }],
+] as const;
+const SkipForwardIcon = [
+  ["path", { d: "M15.9273 12.6258C15.6729 13.8374 14.3192 14.7077 11.6119 16.4481C8.66747 18.3411 7.19522 19.2876 6.0027 18.9229C5.59881 18.7994 5.22681 18.5823 4.91445 18.2876C3.99219 17.4178 3.99219 15.6118 3.99219 12C3.99219 8.38816 3.99219 6.58224 4.91445 5.71235C5.22681 5.41773 5.59881 5.20057 6.0027 5.07707C7.19522 4.71243 8.66746 5.6589 11.6119 7.55186C14.3192 9.29233 15.6729 10.1626 15.9273 11.3742C16.0138 11.7865 16.0138 12.2135 15.9273 12.6258Z", stroke: "currentColor", strokeLinejoin: "round", strokeWidth: "1.5", key: "0" }],
+  ["path", { d: "M19.9922 5V19", stroke: "currentColor", strokeLinecap: "round", strokeWidth: "1.5", key: "1" }],
+] as const;
 import { MascotCards, type MascotCard, type MascotShape } from "@/components/ui/mascot-cards";
 import {
   Armchair,
@@ -1576,7 +1588,7 @@ export function GiftQuiz() {
           <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(26px, 5vw, 44px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
             Paste The Social Media Of the person You wanted to Gift
           </h2>
-          <div style={{ height: 30 }} />
+          <div style={{ height: 60 }} />
           <input
             type="text"
             value={social}
@@ -1633,7 +1645,12 @@ export function GiftQuiz() {
                 border: "none",
                 color: "#ffffff",
                 borderRadius: 999,
-                padding: "15px 36px",
+                height: 52,
+                padding: "0 36px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
                 fontSize: 17,
                 fontWeight: 700,
                 cursor: social.trim() ? "pointer" : "default",
@@ -1641,6 +1658,7 @@ export function GiftQuiz() {
               }}
             >
               Continue
+              <HugeiconsIcon icon={ArrowRight01Icon} size={20} strokeWidth={2} />
             </button>
             <button
               type="button"
@@ -1650,13 +1668,19 @@ export function GiftQuiz() {
                 border: "none",
                 color: "#1d2b1a",
                 borderRadius: 999,
-                padding: "12px 24px",
+                height: 52,
+                padding: "0 24px",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
                 fontSize: 15,
                 fontWeight: 700,
                 cursor: "pointer",
               }}
             >
               Skip
+              <HugeiconsIcon icon={SkipForwardIcon} size={18} strokeWidth={2} />
             </button>
           </div>
         </>
