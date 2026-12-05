@@ -18,9 +18,7 @@ const SkipForwardIcon = [
 import { MascotCards, type MascotCard, type MascotShape } from "@/components/ui/mascot-cards";
 import { useGiftFlow, type ChatGift } from "@/components/gift-flow";
 import {
-  Armchair,
   Baby,
-  BookOpen,
   Briefcase,
   Cake,
   CircleHelp,
@@ -43,7 +41,6 @@ import {
   Tag,
   Users,
   UsersRound,
-  Utensils,
   Venus,
   Wallet,
   type LucideIcon,
@@ -62,8 +59,6 @@ const OPTION_ICONS: Record<string, LucideIcon> = {
   Partner: HeartHandshake,
   Friend: Users,
   Sibling: UsersRound,
-  Grandparent: Armchair,
-  Colleague: Briefcase,
   "Someone else": CircleHelp,
   // How old?
   "Under 18": Baby,
@@ -79,9 +74,7 @@ const OPTION_ICONS: Record<string, LucideIcon> = {
   Tech: Cpu,
   Style: Shirt,
   Home: House,
-  "Food & Drink": Utensils,
   "Self-care": Sparkles,
-  Books: BookOpen,
   Fitness: Dumbbell,
   "Music & Art": Music,
   // Budget

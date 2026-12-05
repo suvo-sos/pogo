@@ -24,7 +24,7 @@ export const DETAIL_QUESTIONS = [
   {
     id: "who",
     text: "Who is the gift for?",
-    options: ["Mom", "Dad", "Partner", "Friend", "Sibling", "Grandparent", "Colleague", "Someone else"],
+    options: ["Mom", "Dad", "Partner", "Friend", "Sibling", "Someone else"],
   },
   {
     id: "age",
@@ -39,7 +39,7 @@ export const DETAIL_QUESTIONS = [
   {
     id: "interest",
     text: "What are they into?",
-    options: ["Tech", "Style", "Home", "Food & Drink", "Self-care", "Books", "Fitness", "Music & Art"],
+    options: ["Tech", "Style", "Home", "Self-care", "Fitness", "Music & Art"],
   },
 ] as const;
 

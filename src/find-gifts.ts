@@ -77,9 +77,7 @@ const INTEREST_PRODUCTS: Record<string, string[]> = {
   Tech: ["wireless earbuds", "portable charger", "bluetooth speaker"],
   Style: ["leather wallet", "sunglasses", "watch"],
   Home: ["scented candle", "coffee mug", "indoor plant pot"],
-  "Food & Drink": ["coffee beans", "chocolate gift box", "tea gift set"],
   "Self-care": ["skincare gift set", "bath gift set", "scented candle"],
-  Books: ["bestseller novel", "notebook", "reading light"],
   Fitness: ["yoga mat", "water bottle", "resistance bands"],
   "Music & Art": ["headphones", "vinyl record", "art print"],
 };
