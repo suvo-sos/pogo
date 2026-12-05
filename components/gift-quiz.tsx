@@ -61,14 +61,14 @@ const TOOL_LABELS: Record<string, string> = {
   pick_gifts: "Picking the best gifts",
 };
 
-function GiftPhoto({ gift }: { gift: ChatGift }) {
+function GiftPhoto({ gift, height = 200 }: { gift: ChatGift; height?: number }) {
   const [failed, setFailed] = React.useState(false);
   if (!gift.image || failed) {
     return (
       <div
         style={{
           width: "100%",
-          height: 200,
+          height,
           background: "linear-gradient(135deg, oklch(0.32 0.05 270), oklch(0.2 0.04 270))",
           display: "flex",
           alignItems: "center",
@@ -89,15 +89,15 @@ function GiftPhoto({ gift }: { gift: ChatGift }) {
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      style={{ width: "100%", height: 200, objectFit: "cover", display: "block" }}
+      style={{ width: "100%", height, objectFit: "cover", display: "block" }}
     />
   );
 }
 
-function GiftCard({ gift }: { gift: ChatGift }) {
+function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: number }) {
   const inner = (
     <>
-      <GiftPhoto gift={gift} />
+      <GiftPhoto gift={gift} height={photoHeight} />
       <div style={{ padding: 14 }}>
         <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
         {gift.brand ? (
@@ -133,6 +133,138 @@ function GiftCard({ gift }: { gift: ChatGift }) {
     </a>
   ) : (
     <div style={style}>{inner}</div>
+  );
+}
+
+/** After the agent finishes, the chat clears and the gifts show as swipe
+ *  cards: a horizontal snap-scroll carousel, one gift per card. Swipe on
+ *  a phone, scroll or use the arrows on a computer. */
+function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => void }) {
+  const trackRef = React.useRef<HTMLDivElement>(null);
+  const [index, setIndex] = React.useState(0);
+
+  const cardStep = () => {
+    const el = trackRef.current;
+    if (!el) return 1;
+    const card = el.querySelector<HTMLElement>("[data-swipe-card]");
+    return card ? card.offsetWidth + 16 : 1;
+  };
+  const onScroll = () => {
+    const el = trackRef.current;
+    if (!el) return;
+    setIndex(Math.min(gifts.length - 1, Math.max(0, Math.round(el.scrollLeft / cardStep()))));
+  };
+  const goTo = (i: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    el.scrollTo({ left: Math.max(0, Math.min(gifts.length - 1, i)) * cardStep(), behavior: "smooth" });
+  };
+
+  return (
+    <div style={{ width: "min(680px, 94vw)", margin: "0 auto", color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
+      <h2 style={{ fontFamily: SERIF, fontSize: "clamp(30px, 6vw, 44px)", lineHeight: 1.05, margin: "0 0 6px", fontWeight: 500 }}>
+        Your gifts
+      </h2>
+      <p style={{ margin: "0 0 18px", fontSize: 15, color: "oklch(0.9 0.03 100 / .75)" }}>
+        Swipe through {gifts.length} gifts that fit. Tap one to see it.
+      </p>
+      <div
+        ref={trackRef}
+        onScroll={onScroll}
+        style={{
+          display: "flex",
+          gap: 16,
+          overflowX: "auto",
+          scrollSnapType: "x mandatory",
+          paddingBottom: 8,
+          WebkitOverflowScrolling: "touch",
+          scrollbarWidth: "none",
+        }}
+      >
+        {gifts.map((g) => (
+          <div key={g.id} data-swipe-card style={{ flex: "0 0 min(340px, 82vw)", scrollSnapAlign: "center" }}>
+            <GiftCard gift={g} photoHeight={240} />
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, marginTop: 14 }}>
+        <button
+          type="button"
+          aria-label="Previous gift"
+          onClick={() => goTo(index - 1)}
+          disabled={index === 0}
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: "50%",
+            border: "1px solid oklch(0.965 0.022 88 / .35)",
+            background: "transparent",
+            color: "oklch(0.965 0.022 88)",
+            fontSize: 18,
+            cursor: index === 0 ? "default" : "pointer",
+            opacity: index === 0 ? 0.35 : 1,
+          }}
+        >
+          ←
+        </button>
+        <div style={{ display: "flex", gap: 7 }}>
+          {gifts.map((g, i) => (
+            <button
+              key={g.id}
+              type="button"
+              aria-label={`Go to gift ${i + 1}`}
+              onClick={() => goTo(i)}
+              style={{
+                width: i === index ? 26 : 8,
+                height: 8,
+                borderRadius: 999,
+                border: "none",
+                padding: 0,
+                background: i === index ? "#ffb703" : "oklch(0.965 0.022 88 / .3)",
+                cursor: "pointer",
+                transition: "width .25s ease, background .25s ease",
+              }}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          aria-label="Next gift"
+          onClick={() => goTo(index + 1)}
+          disabled={index === gifts.length - 1}
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: "50%",
+            border: "1px solid oklch(0.965 0.022 88 / .35)",
+            background: "transparent",
+            color: "oklch(0.965 0.022 88)",
+            fontSize: 18,
+            cursor: index === gifts.length - 1 ? "default" : "pointer",
+            opacity: index === gifts.length - 1 ? 0.35 : 1,
+          }}
+        >
+          →
+        </button>
+      </div>
+      <div style={{ display: "flex", justifyContent: "center", paddingTop: 18 }}>
+        <button
+          type="button"
+          onClick={onRestart}
+          style={{
+            background: "transparent",
+            border: "1px solid oklch(0.965 0.022 88 / .4)",
+            color: "oklch(0.965 0.022 88)",
+            borderRadius: 999,
+            padding: "12px 26px",
+            fontSize: 15,
+            cursor: "pointer",
+          }}
+        >
+          Start over
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -263,8 +395,21 @@ function AgentChat({
 }) {
   const [items, setItems] = React.useState<ChatItem[]>([]);
   const [done, setDone] = React.useState(false);
+  const [showResults, setShowResults] = React.useState(false);
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const msgId = React.useRef(0);
+
+  const gifts = items.filter((it) => it.kind === "gift").map((it) => it.gift);
+
+  // When the agent finishes, clear the chat and show the gifts as swipe
+  // cards. A short pause lets the closing message read first. If the run
+  // found no gifts (error), stay on the chat so the error stays visible.
+  React.useEffect(() => {
+    if (!done || gifts.length === 0) return;
+    const t = setTimeout(() => setShowResults(true), 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, gifts.length]);
 
   React.useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -402,6 +547,10 @@ function AgentChat({
     answers.occasion ? `Occasion: ${answers.occasion}` : null,
     answers.vibe ? `Vibe: ${answers.vibe}` : null,
   ].filter(Boolean) as string[];
+
+  if (showResults && gifts.length > 0) {
+    return <SwipeCards gifts={gifts} onRestart={onRestart} />;
+  }
 
   return (
     <div

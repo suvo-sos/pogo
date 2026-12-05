@@ -185,6 +185,29 @@ function hostOf(u: string): string {
   }
 }
 
+/** True for blog articles, gift guides and listicles — not product pages. */
+function isArticleUrl(u: string): boolean {
+  const lower = u.toLowerCase();
+  if (
+    lower.includes("/blog") ||
+    lower.includes("/article") ||
+    lower.includes("/news/") ||
+    lower.includes("/guide") ||
+    lower.includes("/list/")
+  ) {
+    return true;
+  }
+  const host = hostOf(u);
+  return (
+    host === "popsugar.com" ||
+    host === "www.popsugar.com" ||
+    host === "theverge.com" ||
+    host === "www.theverge.com" ||
+    host === "wired.com" ||
+    host === "www.wired.com"
+  );
+}
+
 type WebResult = { title: string; url: string; description?: string };
 
 async function firecrawlSearch(
@@ -306,10 +329,12 @@ export async function* streamFindGifts(
   let gifts: FoundGift[] = [];
 
   // 2. Act: search the web (tool). Kilo writes the queries, Firecrawl runs them.
+  // The queries must find specific products for sale, not gift guides —
+  // "best gifts" phrasing returns blog articles, which are useless as gifts.
   const qText = await kiloChat(
     keys.kiloKey,
-    "You write short web search queries for finding real gift products to buy online. Reply with JSON only.",
-    `Based on this gift brief, write 3 different web search queries that will find real products to buy online. Each query should name a product type and include the budget when it helps. Reply with JSON only: {"queries": ["...", "...", "..."]}\n\nBrief: ${brief}`,
+    "You write web search queries that find specific products for sale on online shops. Reply with JSON only.",
+    `Based on this gift brief, write 3 different web search queries that find SPECIFIC products for sale on a shop (Amazon, Best Buy, Walmart, a brand store). Each query must name a concrete product type and the budget, for example 'Anker portable charger under $25' or 'wireless earbuds under $25 buy'. Do NOT use 'best gifts', 'gift guide', 'gift ideas', 'top picks' or 'best tech gifts' phrasing — those return blog articles and gift guides, not product pages. Reply with JSON only: {"queries": ["...", "...", "..."]}\n\nBrief: ${brief}`,
   );
   const parsed = parseJsonBlock(qText) as { queries?: unknown };
   const queries = (Array.isArray(parsed.queries) ? parsed.queries : [])
@@ -328,14 +353,17 @@ export async function* streamFindGifts(
     queries.map((q) => firecrawlSearch(keys.firecrawlKey as string, q, 5).catch(() => ({ web: [], images: [] }))),
   );
   const seen = new Set<string>();
-  const webResults = batches
+  const allResults = batches
     .flatMap((b) => b.web)
     .filter((r) => {
       if (seen.has(r.url)) return false;
       seen.add(r.url);
       return true;
-    })
-    .slice(0, 6);
+    });
+  // Prefer real product pages over blog articles and gift guides. If the
+  // filter leaves too few, keep the unfiltered list rather than failing.
+  const productResults = allResults.filter((r) => !isArticleUrl(r.url));
+  const webResults = (productResults.length >= 3 ? productResults : allResults).slice(0, 6);
   const imageByUrl = new Map<string, string>();
   const imagesByHost = new Map<string, string>();
   for (const b of batches) {
@@ -372,7 +400,7 @@ export async function* streamFindGifts(
   const gText = await kiloChat(
     keys.kiloKey,
     "You pick the best real gifts from web search results. Reply with JSON only.",
-    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Use ONLY the URLs listed above, copied exactly — never invent a link, never use an Amazon search URL (amazon.com/s?k=...), never use a homepage. Prefer results that show a price in the snippet. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL (copied exactly from the list), and a 1-sentence "why" explaining why this gift suits this person (no "Why this suits:" label, just the sentence). Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
+    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Use ONLY the URLs listed above, copied exactly — never invent a link, never use an Amazon search URL (amazon.com/s?k=...), never use a homepage, never use a blog article, gift guide, listicle or search results page — only a specific product page on a shop. Prefer results that show a price in the snippet. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL (copied exactly from the list), and a 1-sentence "why" explaining why this gift suits this person (no "Why this suits:" label, just the sentence). Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
     8000,
   );
   const picked = parseJsonBlock(gText) as {
