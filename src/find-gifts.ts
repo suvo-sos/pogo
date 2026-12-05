@@ -242,7 +242,27 @@ function normalizeUrl(u: string): string {
   }
 }
 
-/** Pull a price out of a snippet, e.g. "$23.99", "₹1,499", "£19.99", "€24.99". */
+/** Parse a displayed price ("₹5,199", "$25.99") into a number, or null. */
+function priceNumber(price: string | undefined): number | null {
+  if (!price) return null;
+  const n = Number(price.replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** The budget's max in the shopper's currency, e.g. "Under $25" in India
+ *  is ₹2125. Null when the budget is open-ended ("$250+") or unparsed. */
+function budgetMax(budget: string, ctx: { currency: string }): number | null {
+  const nums = budget.match(/(\d+)/g)?.map(Number) ?? [];
+  if (nums.length === 0) return null;
+  if (/under/i.test(budget)) return convertBudget(nums[0], ctx.currency);
+  if (nums.length >= 2) return convertBudget(nums[1], ctx.currency);
+  return null;
+}
+
+function convertBudget(usd: number, currency: string): number {
+  const rate: Record<string, number> = { INR: 85, GBP: 0.8, EUR: 0.9, CAD: 1.35, AUD: 1.5, JPY: 150, BRL: 5.5, MXN: 17, AED: 3.7, SGD: 1.35 };
+  return usd * (rate[currency] ?? 1);
+}
 function extractPrice(text: string | undefined): string | undefined {
   if (!text) return undefined;
   const m = text.match(/(₹|\$|£|€|¥|R\$)\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/);
@@ -663,6 +683,27 @@ export async function* streamFindGifts(
     }),
   );
   gifts = enriched;
+  // Respect the budget: drop gifts priced above it. A gift with no price
+  // found stays (no price to judge by). If that leaves too few, keep the
+  // cheapest ones so the user still gets gifts.
+  const max = budgetMax(budget, ctx);
+  if (max !== null) {
+    const inBudget = gifts.filter((g) => {
+      const p = priceNumber(g.price);
+      return p === null || p <= max;
+    });
+    if (inBudget.length >= 3) {
+      gifts = inBudget;
+    } else if (inBudget.length > 0) {
+      const over = gifts
+        .filter((g) => {
+          const p = priceNumber(g.price);
+          return p !== null && p > max;
+        })
+        .sort((a, b) => (priceNumber(a.price) ?? 0) - (priceNumber(b.price) ?? 0));
+      gifts = [...inBudget, ...over].slice(0, 6);
+    }
+  }
   yield {
     type: "tool_result",
     id: "pick-gifts",
