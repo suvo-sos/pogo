@@ -85,7 +85,12 @@ function matchGifts(parcels: Parcel[], answers: Record<string, string | null>): 
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map((x) => x.p);
-    if (scored.length > 0) list = scored;
+    if (scored.length > 0) {
+      // Top up with the rest of the list so the fallback still shows
+      // up to 6 gifts instead of a single match.
+      const rest = list.filter((p) => !scored.includes(p));
+      list = [...scored, ...rest];
+    }
   }
   return list.slice(0, 6);
 }
@@ -128,13 +133,13 @@ function GiftPhoto({ gift }: { gift: ChatGift }) {
       <div
         style={{
           width: "100%",
-          aspectRatio: "4 / 3",
+          height: 200,
           background: "linear-gradient(135deg, oklch(0.32 0.05 270), oklch(0.2 0.04 270))",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           fontFamily: SERIF,
-          fontSize: 48,
+          fontSize: 56,
           color: "#ffb703",
         }}
       >
@@ -149,7 +154,7 @@ function GiftPhoto({ gift }: { gift: ChatGift }) {
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", display: "block" }}
+      style={{ width: "100%", height: 200, objectFit: "cover", display: "block" }}
     />
   );
 }

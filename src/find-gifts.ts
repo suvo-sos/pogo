@@ -53,29 +53,41 @@ async function kiloChat(
   kiloKey: string | undefined,
   system: string,
   user: string,
-  maxTokens = 2000,
+  maxTokens = 4000,
 ): Promise<string> {
-  const res = await fetch(KILO_URL, {
-    method: "POST",
-    headers: kiloHeaders(kiloKey),
-    body: JSON.stringify({
-      model: KILO_MODEL,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      max_tokens: maxTokens,
-      temperature: 0.3,
-    }),
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!res.ok) throw new Error(`Kilo ${res.status}`);
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string | null } }[];
-  };
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content === "string" && content.trim()) return content;
-  throw new Error("Kilo returned no text");
+  // The free model is a reasoning model: it can spend its whole token
+  // budget thinking and return no text. Retry once with a bigger budget
+  // before giving up, so one long reasoning trace does not kill the run.
+  let lastErr: Error | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const budget = maxTokens + attempt * 2000;
+    try {
+      const res = await fetch(KILO_URL, {
+        method: "POST",
+        headers: kiloHeaders(kiloKey),
+        body: JSON.stringify({
+          model: KILO_MODEL,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+          max_tokens: budget,
+          temperature: 0.3,
+        }),
+        signal: AbortSignal.timeout(60000),
+      });
+      if (!res.ok) throw new Error(`Kilo ${res.status}`);
+      const data = (await res.json()) as {
+        choices?: { message?: { content?: string | null } }[];
+      };
+      const content = data?.choices?.[0]?.message?.content;
+      if (typeof content === "string" && content.trim()) return content;
+      throw new Error("Kilo returned no text");
+    } catch (err) {
+      lastErr = err as Error;
+    }
+  }
+  throw lastErr ?? new Error("Kilo failed");
 }
 
 /** Stream Kilo's reply text, token by token. Only forwards real content
