@@ -20,7 +20,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "server": "node netlify/server/index.ts"
+    "server": "node --env-file-if-exists=.env.local netlify/server/index.ts"
   },
   "type": "module",
   "version": "0.1.0",

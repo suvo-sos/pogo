@@ -669,8 +669,8 @@ export function ParcelTreeHero({
                   lineHeight: 0.98,
                   letterSpacing: "-0.015em",
                   fontWeight: 500,
-                  color: "#ffb703",
-                  WebkitTextStroke: "1.5px #4a2c00",
+                  color: "#ff2f2f",
+                  WebkitTextStroke: "1.5px #ffffff",
                   paintOrder: "stroke fill",
                   textShadow: "0 2px 18px rgb(0 0 0 / .35), 0 0 5px rgb(0 0 0 / .55)",
                 }}
@@ -678,7 +678,7 @@ export function ParcelTreeHero({
                 {title}
               </h2>
             ) : null}
-            {action ? <div style={{ position: "absolute", top: "88%" }}>{action}</div> : null}
+            {action ? <div style={{ position: "absolute", top: "81%" }}>{action}</div> : null}
             {note ? (
               <div
                 style={{

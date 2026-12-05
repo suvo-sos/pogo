@@ -2,8 +2,78 @@
 
 import * as React from "react";
 import { playClick } from "@/lib/sound";
+import {
+  Armchair,
+  Baby,
+  BookOpen,
+  Briefcase,
+  Cake,
+  CircleHelp,
+  Coins,
+  Coffee,
+  CreditCard,
+  Cpu,
+  Dumbbell,
+  Gem,
+  GraduationCap,
+  Heart,
+  HeartHandshake,
+  House,
+  Mars,
+  Music,
+  Pencil,
+  Plane,
+  Shirt,
+  Sparkles,
+  Tag,
+  Users,
+  UsersRound,
+  Utensils,
+  Venus,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 
 const SERIF = "'Instrument Serif', Georgia, 'Times New Roman', serif";
+
+/** Big icon for every answer, keyed by the exact option label. */
+const OPTION_ICONS: Record<string, LucideIcon> = {
+  // Who is it for?
+  Mom: Heart,
+  Dad: Coffee,
+  Partner: HeartHandshake,
+  Friend: Users,
+  Sibling: UsersRound,
+  Grandparent: Armchair,
+  Colleague: Briefcase,
+  "Someone else": CircleHelp,
+  // How old?
+  "Under 18": Baby,
+  "18–25": GraduationCap,
+  "26–35": Briefcase,
+  "36–50": House,
+  "51–65": Plane,
+  "65+": Cake,
+  // Gender
+  Female: Venus,
+  Male: Mars,
+  // Into what?
+  Tech: Cpu,
+  Style: Shirt,
+  Home: House,
+  "Food & Drink": Utensils,
+  "Self-care": Sparkles,
+  Books: BookOpen,
+  Fitness: Dumbbell,
+  "Music & Art": Music,
+  // Budget
+  "Under $25": Coins,
+  "$25–$50": Tag,
+  "$50–$100": Wallet,
+  "$100–$250": CreditCard,
+  "$250+": Gem,
+  "Custom price": Pencil,
+};
 
 type ChatGift = {
   id: string;
@@ -160,10 +230,13 @@ function GiftCard({
   gift,
   photoHeight = 200,
   onBetterPrice,
+  fill = false,
 }: {
   gift: ChatGift;
   photoHeight?: number;
   onBetterPrice?: (gift: ChatGift) => void;
+  /** Stretch to the full height of the card row, so every card matches. */
+  fill?: boolean;
 }) {
   const [copied, setCopied] = React.useState(false);
 
@@ -189,7 +262,9 @@ function GiftCard({
   };
 
   const cardStyle: React.CSSProperties = {
-    display: "block",
+    display: fill ? "flex" : "block",
+    flexDirection: fill ? "column" : undefined,
+    height: fill ? "100%" : undefined,
     background: "oklch(0.24 0.05 160)",
     border: "1px solid oklch(0.42 0.05 160)",
     borderRadius: 16,
@@ -200,30 +275,23 @@ function GiftCard({
   };
   const body = (
     <>
-      {gift.url ? (
-        <a href={gift.url} target="_blank" rel="noreferrer" style={{ display: "block", textDecoration: "none", color: "inherit" }}>
+      <div style={{ flexShrink: 0 }}>
+        {gift.url ? (
+          <a href={gift.url} target="_blank" rel="noreferrer" style={{ display: "block", textDecoration: "none", color: "inherit" }}>
+            <GiftPhoto gift={gift} height={photoHeight} />
+          </a>
+        ) : (
           <GiftPhoto gift={gift} height={photoHeight} />
-        </a>
-      ) : (
-        <GiftPhoto gift={gift} height={photoHeight} />
-      )}
-      <div style={{ padding: 14 }}>
-        {gift.loved ? (
-          <span
-            style={{
-              display: "inline-block",
-              background: "#ffb703",
-              color: "#1d2b1a",
-              borderRadius: 999,
-              padding: "4px 12px",
-              fontSize: 12,
-              fontWeight: 800,
-              marginBottom: 8,
-            }}
-          >
-            Most likely to be loved
-          </span>
-        ) : null}
+        )}
+      </div>
+      <div
+        style={{
+          padding: 14,
+          flex: fill ? 1 : undefined,
+          display: fill ? "flex" : undefined,
+          flexDirection: fill ? "column" : undefined,
+        }}
+      >
         {gift.url ? (
           <a href={gift.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none", color: "inherit" }}>
             <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
@@ -242,7 +310,14 @@ function GiftCard({
             {gift.why}
           </p>
         ) : null}
-        <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            marginTop: fill ? "auto" : 14,
+            paddingTop: fill ? 16 : 0,
+          }}
+        >
           {gift.url ? (
             <a
               href={gift.url}
@@ -574,7 +649,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
 /** After the agent finishes, the chat clears and the gifts show as swipe
  *  cards: a horizontal snap-scroll carousel, one gift per card. Swipe on
  *  a phone, scroll or use the arrows on a computer. */
-function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => void }) {
+function SwipeCards({ gifts }: { gifts: ChatGift[] }) {
   const [betterPriceGift, setBetterPriceGift] = React.useState<ChatGift | null>(null);
   const trackRef = React.useRef<HTMLDivElement>(null);
   const [index, setIndex] = React.useState(0);
@@ -638,12 +713,18 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
 
   return (
     <div style={{ width: "min(680px, 94vw)", margin: "0 auto", color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
-      <h2 style={{ fontFamily: SERIF, fontSize: "clamp(30px, 6vw, 44px)", lineHeight: 1.05, margin: "0 0 6px", fontWeight: 500 }}>
+      <h2
+        style={{
+          fontFamily: SERIF,
+          fontSize: "clamp(30px, 6vw, 44px)",
+          lineHeight: 1.05,
+          margin: "0 0 18px",
+          fontWeight: 500,
+          textAlign: "center",
+        }}
+      >
         Your gifts
       </h2>
-      <p style={{ margin: "0 0 18px", fontSize: 15, color: "oklch(0.9 0.03 100 / .75)" }}>
-        Swipe through {gifts.length} gifts that fit. The gold ones are most likely to be loved. Tap one to see it.
-      </p>
       <div
         ref={trackRef}
         onScroll={onScroll}
@@ -665,8 +746,8 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
         }}
       >
         {gifts.map((g) => (
-          <div key={g.id} data-swipe-card style={{ flex: "0 0 min(340px, 82vw)", scrollSnapAlign: "center" }}>
-            <GiftCard gift={g} photoHeight={240} onBetterPrice={setBetterPriceGift} />
+          <div key={g.id} data-swipe-card style={{ flex: "0 0 min(340px, 82vw)", scrollSnapAlign: "center", display: "flex" }}>
+            <GiftCard gift={g} photoHeight={240} onBetterPrice={setBetterPriceGift} fill />
           </div>
         ))}
       </div>
@@ -728,25 +809,6 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
           }}
         >
           →
-        </button>
-      </div>
-      <div style={{ display: "flex", justifyContent: "center", paddingTop: 18 }}>
-        <button
-          type="button"
-          onClick={onRestart}
-          style={{
-            background: "#ffb703",
-            border: "none",
-            color: "#1d2b1a",
-            borderRadius: 999,
-            padding: "14px 30px",
-            fontSize: 16,
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: "0 4px 18px rgb(0 0 0 / .3)",
-          }}
-        >
-          Start over
         </button>
       </div>
     </div>
@@ -1065,7 +1127,7 @@ function AgentChat({
   ].filter(Boolean) as string[];
 
   if (showResults && gifts.length > 0) {
-    return <SwipeCards gifts={gifts} onRestart={onRestart} />;
+    return <SwipeCards gifts={gifts} />;
   }
 
   return (
@@ -1183,7 +1245,14 @@ const DETAIL_QUESTIONS = [
   },
 ] as const;
 
+/** Answers on the "Who is the gift for?" step that already settle the
+ *  gender question — asking it again would be dumb. */
+const GENDER_BY_WHO: Record<string, string> = { Mom: "Female", Dad: "Male" };
+
 const BUDGET_OPTIONS = ["Under $25", "$25–$50", "$50–$100", "$100–$250", "$250+"];
+
+/** Sixth budget tile — tapping it opens a mini input for any amount. */
+const CUSTOM_BUDGET = "Custom price";
 
 type StepDef =
   | { kind: "social" }
@@ -1202,6 +1271,8 @@ export function GiftQuiz() {
   const [social, setSocial] = React.useState("");
   const [answers, setAnswers] = React.useState<Record<string, string | null>>({});
   const [phase, setPhase] = React.useState<"quiz" | "working">("quiz");
+  const [showCustomPrice, setShowCustomPrice] = React.useState(false);
+  const [customPrice, setCustomPrice] = React.useState("");
 
   const submitSocial = (value: string | null) => {
     playClick();
@@ -1222,8 +1293,25 @@ export function GiftQuiz() {
 
   const chooseDetail = (id: string, value: string | null) => {
     playClick();
-    setAnswers((prev) => ({ ...prev, [id]: value }));
-    if (stepIdx + 1 >= steps.length) {
+    // Picking Mom or Dad already answers the gender question — drop that
+    // step from the queue instead of asking it a second time.
+    const impliedGender = id === "who" && value ? GENDER_BY_WHO[value] ?? null : null;
+    let nextSteps = steps;
+    if (impliedGender) {
+      const genderIdx = steps.findIndex(
+        (s, i) => i > stepIdx && s.kind === "detail" && s.q.id === "gender"
+      );
+      if (genderIdx !== -1) {
+        nextSteps = steps.filter((_, i) => i !== genderIdx);
+        setSteps(nextSteps);
+      }
+    }
+    setAnswers((prev) => ({
+      ...prev,
+      [id]: value,
+      ...(impliedGender ? { gender: impliedGender } : null),
+    }));
+    if (stepIdx + 1 >= nextSteps.length) {
       setPhase("working");
     } else {
       setStepIdx((i) => i + 1);
@@ -1243,6 +1331,8 @@ export function GiftQuiz() {
     setSteps(SHORT_STEPS);
     setStepIdx(0);
     setPhase("quiz");
+    setShowCustomPrice(false);
+    setCustomPrice("");
   };
 
   if (phase === "working") {
@@ -1272,44 +1362,57 @@ export function GiftQuiz() {
   );
 
   const optionGrid = (options: readonly string[], onPick: (v: string) => void) => (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, maxWidth: 560, margin: "0 auto" }}>
-      {options.map((opt) => (
-        <button
-          key={opt}
-          type="button"
-          onClick={() => onPick(opt)}
-          style={{
-            background: "oklch(0.965 0.022 88)",
-            color: "#1d2b1a",
-            border: "2px solid transparent",
-            borderRadius: 18,
-            padding: "16px 20px",
-            fontSize: 17,
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
-            transition: "transform .12s ease, border-color .12s ease, box-shadow .12s ease",
-          }}
-          onMouseDown={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.transform = "scale(.97)";
-            (e.currentTarget as HTMLButtonElement).style.borderColor = "#ffb703";
-          }}
-          onMouseUp={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
-            (e.currentTarget as HTMLButtonElement).style.borderColor = "transparent";
-          }}
-        >
-          {opt}
-        </button>
-      ))}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(104px, 1fr))", gap: 10, maxWidth: 560, margin: "0 auto" }}>
+      {options.map((opt) => {
+        const Icon = OPTION_ICONS[opt];
+        return (
+          <button
+            key={opt}
+            type="button"
+            onClick={() => onPick(opt)}
+            style={{
+              background: "oklch(0.965 0.022 88)",
+              color: "#1d2b1a",
+              border: "2px solid transparent",
+              borderRadius: 18,
+              padding: "16px 6px 12px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 10,
+              fontSize: 14,
+              lineHeight: 1.2,
+              fontWeight: 700,
+              textAlign: "center",
+              cursor: "pointer",
+              boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
+              transition: "transform .12s ease, border-color .12s ease, box-shadow .12s ease",
+            }}
+            onMouseDown={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.transform = "scale(.97)";
+              (e.currentTarget as HTMLButtonElement).style.borderColor = "#ffb703";
+            }}
+            onMouseUp={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+              (e.currentTarget as HTMLButtonElement).style.borderColor = "transparent";
+            }}
+          >
+            {Icon ? <Icon size={56} strokeWidth={1.6} aria-hidden="true" /> : null}
+            <span>{opt}</span>
+          </button>
+        );
+      })}
     </div>
   );
 
+  const priceValue = customPrice.replace(/[^0-9.]/g, "");
+
   return (
-    <div style={{ width: "min(680px, 92vw)", margin: "0 auto", textAlign: "center", color: "oklch(0.965 0.022 88)" }}>
+    <div style={{ width: "min(680px, 92vw)", margin: "0 auto", paddingBottom: 40, textAlign: "center", color: "oklch(0.965 0.022 88)" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 18 }}>
         {steps.map((_, i) => (
           <span
@@ -1327,11 +1430,11 @@ export function GiftQuiz() {
 
       {step.kind === "social" ? (
         <>
-          <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 12px", fontWeight: 500 }}>
+          <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
             Their social media
           </h2>
-          <p style={{ margin: "0 0 26px", fontSize: 16, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .75)" }}>
-            Drop their Instagram, X or TikTok profile link. The agent reads their recent photos, captions and who they follow, then works out what they would love.
+          <p style={{ margin: "0 0 30px", fontSize: 16, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .75)" }}>
+            One link is all it takes. The agent reads their recent posts, captions and who they follow, then works out what they'd actually love.
           </p>
           <input
             type="text"
@@ -1346,14 +1449,14 @@ export function GiftQuiz() {
             spellCheck={false}
             style={{
               width: "100%",
-              maxWidth: 480,
+              maxWidth: 440,
               boxSizing: "border-box",
-              background: "oklch(0.965 0.022 88)",
+              background: "#ffffff",
               color: "#1d2b1a",
               border: "2px solid transparent",
-              borderRadius: 18,
-              padding: "18px 20px",
-              fontSize: 17,
+              borderRadius: 14,
+              padding: "14px 18px",
+              fontSize: 16,
               fontWeight: 600,
               outline: "none",
               boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
@@ -1416,8 +1519,109 @@ export function GiftQuiz() {
           <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
             What's your budget?
           </h2>
-          {optionGrid(BUDGET_OPTIONS, (v) => chooseBudget(v))}
-          {skipButton(() => chooseBudget(null), "Skip this question")}
+          {showCustomPrice ? (
+            <div
+              style={{
+                maxWidth: 420,
+                margin: "0 auto",
+                background: "oklch(0.965 0.022 88)",
+                color: "#1d2b1a",
+                borderRadius: 22,
+                padding: "26px 20px 22px",
+                boxShadow: "0 14px 34px rgb(0 0 0 / .4)",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 14,
+              }}
+            >
+              <Pencil size={48} strokeWidth={1.6} aria-hidden="true" />
+              <label htmlFor="custom-budget" style={{ fontSize: 15, fontWeight: 700 }}>
+                Enter the price for the gift
+              </label>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  background: "#ffffff",
+                  borderRadius: 12,
+                  padding: "10px 16px",
+                  boxShadow: "0 4px 18px rgb(0 0 0 / .2)",
+                }}
+              >
+                <span style={{ fontSize: 22, fontWeight: 800 }}>$</span>
+                <input
+                  id="custom-budget"
+                  type="text"
+                  inputMode="decimal"
+                  autoFocus
+                  value={customPrice}
+                  onChange={(e) => setCustomPrice(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && priceValue) chooseBudget(`$${priceValue}`);
+                  }}
+                  placeholder="75"
+                  style={{
+                    width: 120,
+                    border: "none",
+                    outline: "none",
+                    background: "transparent",
+                    color: "#1d2b1a",
+                    fontSize: 22,
+                    fontWeight: 800,
+                    padding: "0 0 0 6px",
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                disabled={!priceValue}
+                onClick={() => chooseBudget(`$${priceValue}`)}
+                style={{
+                  background: "#ffb703",
+                  border: "none",
+                  color: "#1d2b1a",
+                  borderRadius: 999,
+                  padding: "14px 36px",
+                  fontSize: 16,
+                  fontWeight: 700,
+                  cursor: priceValue ? "pointer" : "default",
+                  opacity: priceValue ? 1 : 0.45,
+                  boxShadow: "0 4px 18px rgb(0 0 0 / .3)",
+                }}
+              >
+                Continue
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  setShowCustomPrice(false);
+                }}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "oklch(0.45 0.05 160)",
+                  fontSize: 15,
+                  textDecoration: "underline",
+                  textUnderlineOffset: 4,
+                  cursor: "pointer",
+                }}
+              >
+                Back to options
+              </button>
+            </div>
+          ) : (
+            optionGrid([...BUDGET_OPTIONS, CUSTOM_BUDGET], (v) => {
+              if (v === CUSTOM_BUDGET) {
+                playClick();
+                setShowCustomPrice(true);
+                return;
+              }
+              chooseBudget(v);
+            })
+          )}
+          {!showCustomPrice ? skipButton(() => chooseBudget(null), "Skip this question") : null}
         </>
       )}
     </div>
