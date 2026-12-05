@@ -40,6 +40,9 @@ type ChatItem =
   | { kind: "gift"; gift: ChatGift };
 
 const TOOL_LABELS: Record<string, string> = {
+  social_agent: "Agent 1 — Reading their social profile",
+  trending_agent: "Agent 2 — Finding trending gifts",
+  analyst_agent: "Agent 3 — Picking your 5 gifts",
   read_social: "Reading their social profile",
   plan_search: "Planning the search",
   search_web: "Searching the web",

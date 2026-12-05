@@ -1,19 +1,17 @@
-// Real gift finding as a streaming agent (ReAct-style):
-// think (streamed message) -> plan (tool: plan_search — the LLM configures
-// the Firecrawl search from the user's answers) -> act (tool: search the
-// web) -> observe -> act (tool: pick the best gifts) -> answer (streamed
-// message + gift cards).
+// Real gift finding as a streaming multi-agent system:
+// - Agent 1 (Social): deep-reads the social profile (bio, 5 recent
+//   photos + captions, following) and analyses the person's type, gender,
+//   interests and product ideas.
+// - Agent 2 (Trending): finds what gifts are trending right now for the
+//   recipient's interests and budget.
+// - Agent 3 (Analyst): combines Agent 1 + Agent 2 + the quiz answers
+//   into the final 5 gifts, ranked best-first (top 3 most likely to be
+//   loved).
+// Then the search planner (plan_search) configures the Firecrawl search
+// from those 5 products, search_web finds matching real products, and
+// pick_gifts ranks and enriches them into gift cards.
 //
-// The agent uses three tools:
-// - plan_search (Kilo): configures the Firecrawl search — the queries,
-//   the shops (includeDomains), the junk to exclude (excludeDomains),
-//   and the geo-targeting (country + location) — from the user's answers.
-// - search_web (Firecrawl): finds real products on the web, with photos.
-// - pick_gifts (Kilo): ranks the results and writes why each gift suits
-//   the person. Without a Firecrawl key it suggests products from knowledge
-//   instead, linked to a shop search.
-//
-// The agent streams Server-Sent Events. Callers (Worker / Netlify Server)
+// The agents stream Server-Sent Events. Callers (Worker / Netlify Server)
 // forward them to the browser. Keys are passed in by the caller; never
 // hard-code them here.
 
@@ -1102,6 +1100,130 @@ async function kiloVision(
   throw lastErr ?? new Error("Kilo failed");
 }
 
+/** Agent 2 — the Trending Gifts Agent. It finds what gifts are trending
+ *  right now for the recipient's interests and budget, by searching the
+ *  web for trend and best-seller lists, then reading them into the
+ *  trending product types. Best-effort — a slow or failed run returns
+ *  [], and the Analyst just uses the social data. */
+async function gatherTrendingGifts(
+  interests: string[],
+  budget: string,
+  ctx: { currency: string; symbol: string; code: string; shops: { domain: string; inurl?: string }[] },
+  firecrawlKey: string,
+  kiloKey?: string,
+): Promise<string[]> {
+  const topic = interests[0] ?? "tech";
+  const bp = budgetPhrase(budget, ctx);
+  const queries = [`trending ${topic} gifts 2026`, `best selling gifts ${bp}`];
+  let text = "";
+  try {
+    const batches = await Promise.all(
+      queries.map((q) =>
+        firecrawlSearch(firecrawlKey, q, { limit: 10, country: ctx.code }).catch(() => ({
+          web: [],
+          images: [],
+        })),
+      ),
+    );
+    text = batches
+      .flatMap((b) => b.web)
+      .map((r) => `${r.title} — ${r.description ?? ""}`)
+      .join("\n")
+      .slice(0, 3000);
+  } catch {
+    return [];
+  }
+  if (!text.trim()) return [];
+  try {
+    const out = await Promise.race([
+      kiloChat(
+        kiloKey,
+        "You read gift trend lists and name the trending products. Reply with JSON only.",
+        `Based on these trending gift lists, list the top 5 trending product types as single words or short phrases (e.g. wireless earbuds, smartwatch, ring light). Reply with ONLY a JSON array of strings.\n\n${text}`,
+        2000,
+      ),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("trending timeout")), 25000)),
+    ]);
+    const parsed = parseJsonBlock(out);
+    const arr = Array.isArray(parsed) ? parsed : (parsed as { products?: unknown }).products;
+    if (Array.isArray(arr)) {
+      return arr.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 5);
+    }
+    const m = out.match(/\[[\s\S]*?\]/);
+    if (m) {
+      const bare = JSON.parse(m[0]) as unknown;
+      if (Array.isArray(bare)) {
+        return bare.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 5);
+      }
+    }
+  } catch {
+    // Slow, failed, or bad JSON — no trending data.
+  }
+  return [];
+}
+
+/** Agent 3 — the Analyst Agent. It takes the Social Agent's read of the
+ *  person, the Trending Agent's trending gifts, and the quiz answers,
+ *  and picks the final 5 gifts, ranked best-first (the top 3 are the
+ *  ones most likely to be loved). Best-effort with a 25s cap — a slow or
+ *  failed run returns null, and the search falls back to the social
+ *  products or the quiz interest. */
+async function analyzeAndSuggest(
+  social: SocialAnalysis | null,
+  trending: string[],
+  answers: { who?: string | null; age?: string | null; gender?: string | null; interest?: string | null; budget?: string | null },
+  kiloKey?: string | undefined,
+): Promise<{ name: string; reason: string }[] | null> {
+  const socialLine = social
+    ? `The person: ${social.type || "unknown type"}. Gender: ${social.gender ?? "unknown"}. Into: ${social.interests.join(", ") || "unknown"}. Social agent's product ideas: ${social.products.map((p) => p.name).join(", ") || "none"}.`
+    : "No social profile — use the quiz answers only.";
+  const trendingLine =
+    trending.length > 0 ? `Trending right now: ${trending.join(", ")}.` : "No trending data.";
+  const quizLine = [
+    answers.who ? `Gift for ${answers.who}` : null,
+    answers.age ? `age ${answers.age}` : null,
+    answers.gender ? `gender ${answers.gender}` : null,
+    answers.interest ? `into ${answers.interest}` : null,
+    answers.budget ? `budget ${answers.budget}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const prompt = `You are a gift analyst. Pick the 5 best gifts for this person, ranked best first. Combine what the social agent learned about them with what is trending right now, so the gifts feel personal AND current.
+
+${socialLine}
+${trendingLine}
+Quiz answers: ${quizLine || "none"}.
+
+Rules:
+- Each gift must be ONE specific product type (e.g. wireless earbuds, scented candle, leather wallet) — never generic phrases like "best gifts".
+- Prefer products that match BOTH the person's interests and the trending list.
+- The top 3 are the ones most likely to be loved — rank them first.
+- Reply with ONLY a JSON object, no other text:
+{"products": [{"name": "...", "reason": "why it suits them in a few words"}, ...exactly 5, ranked best first...]}`;
+  try {
+    const out = await Promise.race([
+      kiloChat(kiloKey, "You are a gift analyst. Reply with JSON only.", prompt, 2000),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("analyst timeout")), 25000)),
+    ]);
+    const parsed = parseJsonBlock(out) as { products?: unknown } | null;
+    const arr = parsed && Array.isArray(parsed.products) ? parsed.products : null;
+    if (!arr) return null;
+    const products = arr
+      .filter(
+        (p): p is { name: string; reason: string } =>
+          !!p && typeof p === "object" && typeof (p as { name?: unknown }).name === "string" && ((p as { name: string }).name.trim().length > 0),
+      )
+      .slice(0, 5)
+      .map((p) => ({
+        name: (p as { name: string }).name.trim(),
+        reason: typeof (p as { reason?: unknown }).reason === "string" ? ((p as { reason: string }).reason.trim() as string) : "",
+      }));
+    return products.length > 0 ? products : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Find better prices for ONE product: the agent searches for that exact
  *  product on each of the country's shops, scrapes each listing's price,
  *  and streams the options cheapest-first. Used when the user taps
@@ -1292,38 +1414,38 @@ export async function* streamFindGifts(
   };
   yield { type: "message_done" };
 
-  // 2. Act: deep-read the social profile (tool) — only when the user
-  // gave one. The profile (bio, 5 recent photos + captions, following)
-  // is shown to the user, then analysed into the person's type, gender,
-  // interests and 5 ranked products. If the profile is private, blocked,
-  // or the analysis fails, the search falls back to the quiz answers, so
-  // the run never fails on this step.
+  // Agent 1 — the Social Agent: deep-reads the social profile (bio, 5
+  // recent photos + captions, following) and analyses the person's type,
+  // gender, interests and product ideas. If the profile is private,
+  // blocked, or the analysis fails, the run falls back to the quiz
+  // answers, so it never fails on this step.
   let interests: string[] = [];
   let socialProducts: { name: string; reason: string }[] = [];
   let socialGender: "male" | "female" | null = null;
+  let socialAnalysis: SocialAnalysis | null = null;
   if (social) {
     yield {
       type: "tool",
-      id: "read-social",
-      name: "read_social",
+      id: "social-agent",
+      name: "social_agent",
       input: { profile: social },
     };
     const profile = await readSocialProfile(social, keys.firecrawlKey);
     if (profile) {
       yield { type: "profile", profile };
     }
-    const analysis = profile ? await analyzeSocial(profile, keys.kiloKey) : null;
-    if (analysis) {
-      interests = analysis.interests;
-      socialProducts = analysis.products;
-      socialGender = analysis.gender;
+    socialAnalysis = profile ? await analyzeSocial(profile, keys.kiloKey) : null;
+    if (socialAnalysis) {
+      interests = socialAnalysis.interests;
+      socialProducts = socialAnalysis.products;
+      socialGender = socialAnalysis.gender;
     }
     yield {
       type: "tool_result",
-      id: "read-social",
-      output: analysis
-        ? analysis.type
-          ? `They're ${analysis.type}. Into: ${interests.join(", ") || "—"}.`
+      id: "social-agent",
+      output: socialAnalysis
+        ? socialAnalysis.type
+          ? `They're ${socialAnalysis.type}. Into: ${interests.join(", ") || "—"}.`
           : interests.length > 0
             ? `They're into: ${interests.join(", ")}.`
             : "Couldn't pin down their interests from the profile — searching broadly."
@@ -1332,11 +1454,6 @@ export async function* streamFindGifts(
           : "Couldn't read the profile (it may be private) — searching broadly.",
       status: "done",
     };
-    // The AI's ranked products are the search topics: the top 3 are the
-    // ones most likely to be loved, so they are searched first.
-    if (socialProducts.length > 0) {
-      interests = socialProducts.slice(0, 3).map((p) => p.name);
-    }
   }
   // No social profile: use the detailed answers instead (asked only when
   // the user skipped the social step). The interest becomes the search
@@ -1345,6 +1462,59 @@ export async function* streamFindGifts(
   if (interests.length === 0 && interest) {
     interests = [interest];
   }
+
+  // Agent 2 — the Trending Gifts Agent: finds what is trending right now
+  // for the recipient's interests and budget.
+  yield {
+    type: "tool",
+    id: "trending-agent",
+    name: "trending_agent",
+    input: { interests, budget },
+  };
+  const trending = await gatherTrendingGifts(interests, budget, ctx, keys.firecrawlKey, keys.kiloKey);
+  yield {
+    type: "tool_result",
+    id: "trending-agent",
+    output:
+      trending.length > 0
+        ? `Trending now: ${trending.join(", ")}.`
+        : "No trending data — using the social read only.",
+    status: "done",
+  };
+
+  // Agent 3 — the Analyst Agent: combines the Social Agent's read, the
+  // Trending Agent's list, and the quiz answers into the final 5 gifts,
+  // ranked best-first (top 3 most likely to be loved).
+  yield {
+    type: "tool",
+    id: "analyst-agent",
+    name: "analyst_agent",
+    input: { interests, trending },
+  };
+  const finalProducts = await analyzeAndSuggest(
+    socialAnalysis,
+    trending,
+    { who, age, gender: socialGender ?? gender, interest, budget },
+    keys.kiloKey,
+  );
+  if (finalProducts && finalProducts.length > 0) {
+    socialProducts = finalProducts;
+    interests = finalProducts.slice(0, 3).map((p) => p.name);
+  } else if (socialProducts.length > 0) {
+    // Analyst failed — use the Social Agent's products instead.
+    interests = socialProducts.slice(0, 3).map((p) => p.name);
+  }
+  yield {
+    type: "tool_result",
+    id: "analyst-agent",
+    output:
+      finalProducts && finalProducts.length > 0
+        ? `Final 5: ${finalProducts.map((p) => p.name).join(", ")}.`
+        : socialProducts.length > 0
+          ? `Using the social agent's picks: ${socialProducts.map((p) => p.name).join(", ")}.`
+          : "Picking from the quiz answers.",
+    status: "done",
+  };
   const brief = [
     social ? `Gift for ${social}` : who ? `Gift for ${who}` : "Gift",
     age ? `age ${age}` : null,
