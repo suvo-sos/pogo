@@ -278,6 +278,31 @@ export type FoundGift = {
   image?: string;
   why?: string;
   source: "firecrawl";
+  /** True when this gift matches one of the agent's top 3 product ideas
+   *  — the ones most likely to be loved. Shown as a badge on the card. */
+  loved?: boolean;
+};
+
+/** A social profile read deeply: the platform, the bio, the 5 most
+ *  recent photos with captions, and the accounts they follow. */
+export type SocialProfile = {
+  platform: "instagram" | "x" | "tiktok" | "unknown";
+  handle: string;
+  profileUrl: string;
+  bio: string;
+  photos: { imageUrl: string; caption: string }[];
+  following: string[];
+  text: string;
+};
+
+/** What the AI makes of a profile: the person's type, their gender, their
+ *  interests, and 5 specific products ranked best-first (top 3 are the
+ *  ones most likely to be loved). */
+export type SocialAnalysis = {
+  type: string;
+  gender: "male" | "female" | null;
+  interests: string[];
+  products: { name: string; reason: string }[];
 };
 
 export type AgentEvent =
@@ -285,6 +310,7 @@ export type AgentEvent =
   | { type: "message_done" }
   | { type: "tool"; id: string; name: string; input: Record<string, unknown> }
   | { type: "tool_result"; id: string; output: string; status: "done" | "error" }
+  | { type: "profile"; profile: SocialProfile }
   | { type: "gift"; gift: FoundGift }
   | { type: "done" };
 
@@ -774,80 +800,265 @@ async function firecrawlScrape(
   }
 }
 
-/** Read a social media profile (Instagram / X handle or profile URL) with
- *  Firecrawl: scrape the profile page first, fall back to a web search for
- *  the handle. Returns the bio + post text, or "" when the profile is
- *  private, blocked, or not found — the run never fails on this. */
-async function readSocialProfile(social: string, firecrawlKey: string): Promise<string> {
-  let url = social.trim().replace(/^@/, "");
-  if (!url) return "";
-  if (!/^https?:\/\//i.test(url)) {
-    // Bare username — assume Instagram.
-    const handle = url.split("/")[0].split("?")[0].split(" ")[0];
-    if (!handle) return "";
-    url = `https://www.instagram.com/${handle}/`;
+/** Detect which social platform a link or handle is from, and build the
+ *  profile URL. The user drops an Instagram, X or TikTok link (or just
+ *  a handle); the platform is read from the link, not guessed. A bare
+ *  handle defaults to Instagram. */
+function detectSocialPlatform(input: string): {
+  platform: SocialProfile["platform"];
+  handle: string;
+  profileUrl: string;
+} {
+  const raw = input.trim().replace(/^@/, "");
+  const lower = raw.toLowerCase();
+  const handleFromUrl = (url: string): string => {
+    try {
+      const parts = new URL(url).pathname.split("/").filter(Boolean);
+      return (parts[0] ?? "").replace(/^@/, "").split("?")[0];
+    } catch {
+      return raw.split("/")[0].split("?")[0].split(" ")[0];
+    }
+  };
+  if (lower.includes("instagram.com")) {
+    const handle = handleFromUrl(raw.startsWith("http") ? raw : `https://${raw}`);
+    return { platform: "instagram", handle, profileUrl: `https://www.instagram.com/${handle}/` };
   }
-  // Scrape the profile page for its bio and posts.
+  if (lower.includes("x.com") || lower.includes("twitter.com")) {
+    const handle = handleFromUrl(raw.startsWith("http") ? raw : `https://${raw}`);
+    return { platform: "x", handle, profileUrl: `https://x.com/${handle}` };
+  }
+  if (lower.includes("tiktok.com")) {
+    const handle = handleFromUrl(raw.startsWith("http") ? raw : `https://${raw}`);
+    return { platform: "tiktok", handle, profileUrl: `https://www.tiktok.com/@${handle}` };
+  }
+  const handle = raw.split("/")[0].split("?")[0].split(" ")[0];
+  return { platform: "instagram", handle, profileUrl: `https://www.instagram.com/${handle}/` };
+}
+
+/** Pull post photos out of a profile page's HTML: image URLs that look
+ *  like real post photos (not icons, avatars, logos or tracking pixels),
+ *  with their alt text as the caption. Takes up to 5. */
+function extractProfilePhotos(html: string, pageUrl: string): { imageUrl: string; caption: string }[] {
+  const seen = new Set<string>();
+  const photos: { imageUrl: string; caption: string }[] = [];
+  const imgRe = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = imgRe.exec(html)) && photos.length < 5) {
+    const src = m[1];
+    const abs = absoluteImageUrl(src, pageUrl);
+    if (!abs || seen.has(abs)) continue;
+    if (isBadImageUrl(abs)) continue;
+    const lower = abs.toLowerCase();
+    // Skip icons, avatars, logos and UI art — only real post photos.
+    if (/(icon|logo|avatar|profile_pic|sprite|badge|emoji)/.test(lower)) continue;
+    seen.add(abs);
+    const alt = m[0].match(/alt=["']([^"']*)["']/i)?.[1] ?? "";
+    photos.push({ imageUrl: abs, caption: alt.trim().slice(0, 200) });
+  }
+  return photos;
+}
+
+/** Pull the accounts a profile follows out of its page text: @handles
+ *  named in the bio and post captions. A full following list is not
+ *  visible to a scraper (the platforms hide it behind login), so this
+ *  is the accounts they mention and interact with, not a complete list. */
+function extractFollowing(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const re = /@([A-Za-z0-9_][A-Za-z0-9_.]{1,29})/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) && out.length < 10) {
+    const h = m[1].toLowerCase();
+    if (h === "instagram" || h === "x" || h === "tiktok") continue;
+    if (seen.has(h)) continue;
+    seen.add(h);
+    out.push(`@${m[1]}`);
+  }
+  return out;
+}
+
+/** Deep-read a social profile: detect the platform from the link, scrape
+ *  the profile page for the bio, the 5 most recent photos with captions,
+ *  and the accounts they follow. Falls back to a web search for the
+ *  profile when the page is private or blocked. Returns null when
+ *  nothing could be read — the run never fails on this. */
+async function readSocialProfile(social: string, firecrawlKey: string): Promise<SocialProfile | null> {
+  const detected = detectSocialPlatform(social);
+  if (!detected.handle) return null;
+  let bio = "";
+  let photos: { imageUrl: string; caption: string }[] = [];
+  let following: string[] = [];
+  let text = "";
+  // Scrape the profile page (markdown + HTML) for bio, photos, captions.
   try {
     const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${firecrawlKey}` },
-      body: JSON.stringify({ url, formats: ["markdown"], onlyMainContent: true }),
-      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        url: detected.profileUrl,
+        formats: ["markdown", "html"],
+        onlyMainContent: false,
+      }),
+      signal: AbortSignal.timeout(15000),
     });
     if (res.ok) {
-      const data = (await res.json()) as { data?: { markdown?: string } };
-      const text = String(data?.data?.markdown ?? "").trim();
-      if (text.length > 100) return text.slice(0, 4000);
+      const data = (await res.json()) as {
+        data?: { markdown?: string; html?: string; metadata?: Record<string, string> };
+      };
+      const md = String(data?.data?.markdown ?? "").trim();
+      const html = String(data?.data?.html ?? "");
+      text = md.slice(0, 4000);
+      bio =
+        String(data?.data?.metadata?.description ?? "").trim() ||
+        md.split("\n").filter(Boolean).slice(0, 3).join(" ").slice(0, 300);
+      photos = extractProfilePhotos(html, detected.profileUrl);
+      following = extractFollowing(md + " " + bio);
     }
   } catch {
     // Fall through to the search fallback.
   }
-  // Fallback: search the web for the handle's public profile info.
+  // Fallback: search the web for the profile when the page gave little.
+  if (text.length < 100) {
+    try {
+      const results = await firecrawlSearch(
+        firecrawlKey,
+        `"${detected.handle}" ${detected.platform} profile`,
+        { limit: 5 },
+      );
+      const snippets = results.web
+        .map((r) => `${r.title} — ${r.description ?? ""}`)
+        .join("\n")
+        .slice(0, 2000);
+      if (snippets.trim()) {
+        text = snippets;
+        bio = bio || snippets.split("\n")[0]?.slice(0, 300) || "";
+        following = extractFollowing(snippets);
+      }
+    } catch {
+      // Nothing readable.
+    }
+  }
+  if (!text.trim() && photos.length === 0) return null;
+  return {
+    platform: detected.platform,
+    handle: detected.handle,
+    profileUrl: detected.profileUrl,
+    bio,
+    photos,
+    following,
+    text,
+  };
+}
+
+/** Analyse a deep-read social profile with Kilo: their type, their
+ *  gender, their interests, and 5 specific products ranked best-first
+ *  (the top 3 are the ones most likely to be loved). The photos are
+ *  passed to the vision model so it can see what they post, not just
+ *  read the captions. Best-effort with a 25s cap — a slow or failed
+ *  analysis returns null, and the search falls back to the quiz answers. */
+async function analyzeSocial(
+  profile: SocialProfile,
+  kiloKey: string | undefined,
+): Promise<SocialAnalysis | null> {
+  const photoLines = profile.photos
+    .map((p, i) => `Photo ${i + 1}: ${p.caption || "(no caption)"}`)
+    .join("\n");
+  const prompt = `Analyse this person's social media profile and tell me what gifts they would love.
+
+Platform: ${profile.platform}
+Handle: @${profile.handle}
+Bio: ${profile.bio || "(none)"}
+Recent photos and captions:
+${photoLines || "(no photos found)"}
+Accounts they mention / follow: ${profile.following.join(", ") || "(none)"}
+Profile text:
+${profile.text.slice(0, 2500)}
+
+Reply with ONLY a JSON object, no other text:
+{"type": "a short phrase for the kind of person they are, e.g. a fitness lover who travels", "gender": "male" or "female" or null when you cannot tell, "interests": ["top 3 interests as single words or short phrases"], "products": [{"name": "a specific product type they would love, e.g. wireless earbuds", "reason": "why it suits them in a few words"}, ...exactly 5 products, ranked best first, the top 3 are the ones most likely to be loved...]}`;
   try {
-    const results = await firecrawlSearch(firecrawlKey, `"${social}" instagram profile`, { limit: 5 });
-    const snippets = results.web
-      .map((r) => `${r.title} — ${r.description ?? ""}`)
-      .join("\n")
-      .slice(0, 2000);
-    return snippets;
+    const out = await Promise.race([
+      kiloVision(kiloKey, "You analyse social media profiles and suggest gifts. Reply with JSON only.", prompt, profile.photos.map((p) => p.imageUrl)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("social analysis timeout")), 25000)),
+    ]);
+    const parsed = parseJsonBlock(out) as Partial<SocialAnalysis> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    const interests = Array.isArray(parsed.interests)
+      ? parsed.interests.filter((s): s is string => typeof s === "string" && s.trim()).slice(0, 3)
+      : [];
+    const products = Array.isArray(parsed.products)
+      ? parsed.products
+          .filter(
+            (p): p is { name: string; reason: string } =>
+              p && typeof p.name === "string" && p.name.trim().length > 0,
+          )
+          .slice(0, 5)
+          .map((p) => ({ name: p.name.trim(), reason: typeof p.reason === "string" ? p.reason.trim() : "" }))
+      : [];
+    if (interests.length === 0 && products.length === 0) return null;
+    return {
+      type: typeof parsed.type === "string" ? parsed.type : "",
+      gender: parsed.gender === "male" || parsed.gender === "female" ? parsed.gender : null,
+      interests,
+      products,
+    };
   } catch {
-    return "";
+    // Slow, failed, or bad JSON — fall back to the quiz answers.
+    return null;
   }
 }
 
-/** Turn profile text into the person's top 3 interests with Kilo.
- *  Best-effort with a 25s cap — a slow or failed analysis returns [], and
- *  the search falls back to generic budget queries. */
-async function analyzeSocial(text: string, kiloKey: string | undefined): Promise<string[]> {
-  if (!text) return [];
-  try {
-    const out = await Promise.race([
-      kiloChat(
-        kiloKey,
-        "You read a social media profile and list the person's interests. Reply with JSON only.",
-        `Based on this social media profile, list the person's top 3 interests as single words or short phrases (e.g. travel, coffee, photography). Reply with ONLY a JSON array of strings, like ["travel", "coffee", "photography"].\n\nProfile:\n${text.slice(0, 3000)}`,
-        2000,
-      ),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("social analysis timeout")), 25000)),
-    ]);
-    const parsed = parseJsonBlock(out);
-    const arr = Array.isArray(parsed) ? parsed : (parsed as { interests?: unknown }).interests;
-    if (Array.isArray(arr)) {
-      return arr.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 3);
-    }
-    // Kilo sometimes returns a bare JSON array — parseJsonBlock needs {}.
-    const m = out.match(/\[[\s\S]*?\]/);
-    if (m) {
-      const bare = JSON.parse(m[0]) as unknown;
-      if (Array.isArray(bare)) {
-        return bare.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 3);
+/** Kilo chat with images: sends the text prompt plus the photo URLs so
+ *  the vision model can see the photos. Falls back to text-only when
+ *  the model rejects the images. */
+async function kiloVision(
+  kiloKey: string | undefined,
+  system: string,
+  user: string,
+  imageUrls: string[],
+): Promise<string> {
+  const content: Record<string, unknown>[] = [{ type: "text", text: user }];
+  for (const url of imageUrls.slice(0, 5)) {
+    content.push({ type: "image_url", image_url: { url } });
+  }
+  let lastErr: Error | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const budget = 2000 + attempt * 2000;
+    try {
+      const res = await fetch(KILO_URL, {
+        method: "POST",
+        headers: kiloHeaders(kiloKey),
+        body: JSON.stringify({
+          model: KILO_MODEL,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content },
+          ],
+          max_tokens: budget,
+          temperature: 0.3,
+        }),
+        signal: AbortSignal.timeout(60000),
+      });
+      if (!res.ok) throw new Error(`Kilo ${res.status}`);
+      const data = (await res.json()) as {
+        choices?: { message?: { content?: string | null } }[];
+      };
+      const text = data?.choices?.[0]?.message?.content;
+      if (typeof text === "string" && text.trim()) return text;
+      throw new Error("Kilo returned no text");
+    } catch (err) {
+      lastErr = err as Error;
+      // If the model rejects images, retry text-only once.
+      if (attempt === 0 && imageUrls.length > 0) {
+        try {
+          return await kiloChat(kiloKey, system, user, 2000);
+        } catch {
+          // Fall through to the normal retry.
+        }
       }
     }
-  } catch {
-    // Slow, failed, or bad JSON — fall back to generic queries.
   }
-  return [];
+  throw lastErr ?? new Error("Kilo failed");
 }
 
 /** Find better prices for ONE product: the agent searches for that exact
@@ -1040,11 +1251,15 @@ export async function* streamFindGifts(
   };
   yield { type: "message_done" };
 
-  // 2. Act: read the social profile (tool) — only when the user gave one.
-  // The profile text is analysed into interests; if the profile is
-  // private, blocked, or the analysis fails, the search falls back to
-  // generic budget queries, so the run never fails on this step.
+  // 2. Act: deep-read the social profile (tool) — only when the user
+  // gave one. The profile (bio, 5 recent photos + captions, following)
+  // is shown to the user, then analysed into the person's type, gender,
+  // interests and 5 ranked products. If the profile is private, blocked,
+  // or the analysis fails, the search falls back to the quiz answers, so
+  // the run never fails on this step.
   let interests: string[] = [];
+  let socialProducts: { name: string; reason: string }[] = [];
+  let socialGender: "male" | "female" | null = null;
   if (social) {
     yield {
       type: "tool",
@@ -1052,19 +1267,35 @@ export async function* streamFindGifts(
       name: "read_social",
       input: { profile: social },
     };
-    const profileText = await readSocialProfile(social, keys.firecrawlKey);
-    interests = await analyzeSocial(profileText, keys.kiloKey);
+    const profile = await readSocialProfile(social, keys.firecrawlKey);
+    if (profile) {
+      yield { type: "profile", profile };
+    }
+    const analysis = profile ? await analyzeSocial(profile, keys.kiloKey) : null;
+    if (analysis) {
+      interests = analysis.interests;
+      socialProducts = analysis.products;
+      socialGender = analysis.gender;
+    }
     yield {
       type: "tool_result",
       id: "read-social",
-      output:
-        interests.length > 0
-          ? `They're into: ${interests.join(", ")}.`
-          : profileText
-            ? "Couldn't pin down their interests from the profile — searching broadly."
-            : "Couldn't read the profile (it may be private) — searching broadly.",
+      output: analysis
+        ? analysis.type
+          ? `They're ${analysis.type}. Into: ${interests.join(", ") || "—"}.`
+          : interests.length > 0
+            ? `They're into: ${interests.join(", ")}.`
+            : "Couldn't pin down their interests from the profile — searching broadly."
+        : profile
+          ? "Couldn't pin down their interests from the profile — searching broadly."
+          : "Couldn't read the profile (it may be private) — searching broadly.",
       status: "done",
     };
+    // The AI's ranked products are the search topics: the top 3 are the
+    // ones most likely to be loved, so they are searched first.
+    if (socialProducts.length > 0) {
+      interests = socialProducts.slice(0, 3).map((p) => p.name);
+    }
   }
   // No social profile: use the detailed answers instead (asked only when
   // the user skipped the social step). The interest becomes the search
@@ -1076,8 +1307,11 @@ export async function* streamFindGifts(
   const brief = [
     social ? `Gift for ${social}` : who ? `Gift for ${who}` : "Gift",
     age ? `age ${age}` : null,
-    gender ? `gender ${gender}` : null,
+    socialGender ? `gender ${socialGender}` : gender ? `gender ${gender}` : null,
     interests.length > 0 ? `into: ${interests.join(", ")}` : null,
+    socialProducts.length > 0
+      ? `gift ideas ranked best first: ${socialProducts.map((p) => p.name).join(", ")}`
+      : null,
     `Budget: ${budget}`,
   ]
     .filter(Boolean)
@@ -1235,7 +1469,7 @@ export async function* streamFindGifts(
   const normTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   gifts = pickedList
     .filter((g) => g?.name && g?.url)
-    .slice(0, 6)
+    .slice(0, 5)
     .map((g) => {
       const norm = normalizeUrl(String(g.url));
       let result = resultByUrl.get(norm);
@@ -1261,7 +1495,7 @@ export async function* streamFindGifts(
     })
     .filter((g): g is FoundGift => g !== null);
   for (const r of webResults) {
-    if (gifts.length >= 6) break;
+    if (gifts.length >= 5) break;
     if (usedUrls.has(normalizeUrl(r.url))) continue;
     const nt = normTitle(r.title);
     if (usedTitles.has(nt)) continue;
@@ -1322,9 +1556,25 @@ export async function* streamFindGifts(
           return p !== null && p > max;
         })
         .sort((a, b) => (priceNumber(a.price) ?? 0) - (priceNumber(b.price) ?? 0));
-      gifts = [...inBudget, ...over].slice(0, 6);
+      gifts = [...inBudget, ...over].slice(0, 5);
     }
   }
+  // Mark the top 3: gifts that match the agent's top 3 product ideas
+  // (from the social analysis) are the ones most likely to be loved.
+  // When there is no social analysis, the first 3 gifts are the top 3.
+  const topNames = socialProducts.slice(0, 3).map((p) => p.name.toLowerCase());
+  const matchesTop = (g: FoundGift): boolean => {
+    if (topNames.length === 0) return false;
+    const title = g.name.toLowerCase();
+    return topNames.some((name) => {
+      const words = name.replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w.length > 3);
+      return words.length > 0 && words.some((w) => title.includes(w));
+    });
+  };
+  gifts = gifts.map((g, i) => ({
+    ...g,
+    loved: topNames.length > 0 ? matchesTop(g) : i < 3,
+  }));
   yield {
     type: "tool_result",
     id: "pick-gifts",

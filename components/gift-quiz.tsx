@@ -14,6 +14,16 @@ type ChatGift = {
   image?: string;
   why?: string;
   source: "firecrawl";
+  loved?: boolean;
+};
+
+type ChatProfile = {
+  platform: string;
+  handle: string;
+  profileUrl: string;
+  bio: string;
+  photos: { imageUrl: string; caption: string }[];
+  following: string[];
 };
 
 type ChatItem =
@@ -26,6 +36,7 @@ type ChatItem =
       status: "running" | "done" | "error";
       output?: string;
     }
+  | { kind: "profile"; profile: ChatProfile }
   | { kind: "gift"; gift: ChatGift };
 
 const TOOL_LABELS: Record<string, string> = {
@@ -65,6 +76,74 @@ function GiftPhoto({ gift, height = 200 }: { gift: ChatGift; height?: number }) 
       onError={() => setFailed(true)}
       style={{ width: "100%", height, objectFit: "cover", display: "block" }}
     />
+  );
+}
+
+/** The deep-read profile, shown in the agent chat: the platform, the bio,
+ *  the 5 most recent photos with their captions, and the accounts they
+ *  follow. This is what the AI analysed to work out their type. */
+function ProfileCard({ profile }: { profile: ChatProfile }) {
+  const platformLabel =
+    profile.platform === "instagram" ? "Instagram" : profile.platform === "x" ? "X" : profile.platform === "tiktok" ? "TikTok" : "Social";
+  return (
+    <div
+      style={{
+        background: "oklch(0.24 0.05 160)",
+        border: "1px solid oklch(0.42 0.05 160)",
+        borderRadius: 16,
+        padding: 14,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ background: "#ffb703", color: "#1d2b1a", borderRadius: 999, padding: "4px 12px", fontSize: 12, fontWeight: 800 }}>
+          {platformLabel}
+        </span>
+        <span style={{ fontSize: 15, fontWeight: 700, color: "oklch(0.965 0.022 88)" }}>@{profile.handle}</span>
+      </div>
+      {profile.bio ? (
+        <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .8)" }}>{profile.bio}</div>
+      ) : null}
+      {profile.photos.length > 0 ? (
+        <div>
+          <div style={{ marginTop: 12, fontSize: 13, fontWeight: 700, color: "oklch(0.9 0.03 100 / .7)" }}>
+            Recent photos ({profile.photos.length})
+          </div>
+          <div style={{ display: "flex", gap: 8, overflowX: "auto", marginTop: 8, paddingBottom: 4 }}>
+            {profile.photos.map((p, i) => (
+              <div key={i} style={{ flex: "0 0 120px", width: 120 }}>
+                <img
+                  src={p.imageUrl}
+                  alt={p.caption || `Photo ${i + 1}`}
+                  referrerPolicy="no-referrer"
+                  style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 10, display: "block" }}
+                />
+                {p.caption ? (
+                  <div
+                    style={{
+                      marginTop: 4,
+                      fontSize: 11,
+                      lineHeight: 1.3,
+                      color: "oklch(0.9 0.03 100 / .65)",
+                      overflow: "hidden",
+                      display: "-webkit-box",
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: "vertical",
+                    }}
+                  >
+                    {p.caption}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {profile.following.length > 0 ? (
+        <div style={{ marginTop: 10, fontSize: 13, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .7)" }}>
+          Follows: {profile.following.join("  ")}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -120,6 +199,22 @@ function GiftCard({
         <GiftPhoto gift={gift} height={photoHeight} />
       )}
       <div style={{ padding: 14 }}>
+        {gift.loved ? (
+          <span
+            style={{
+              display: "inline-block",
+              background: "#ffb703",
+              color: "#1d2b1a",
+              borderRadius: 999,
+              padding: "4px 12px",
+              fontSize: 12,
+              fontWeight: 800,
+              marginBottom: 8,
+            }}
+          >
+            Most likely to be loved
+          </span>
+        ) : null}
         {gift.url ? (
           <a href={gift.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none", color: "inherit" }}>
             <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
@@ -538,7 +633,7 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
         Your gifts
       </h2>
       <p style={{ margin: "0 0 18px", fontSize: 15, color: "oklch(0.9 0.03 100 / .75)" }}>
-        Swipe through {gifts.length} gifts that fit. Tap one to see it.
+        Swipe through {gifts.length} gifts that fit. The gold ones are most likely to be loved. Tap one to see it.
       </p>
       <div
         ref={trackRef}
@@ -831,6 +926,35 @@ function AgentChat({
                 : it,
             );
           }
+          case "profile": {
+            const p = (payload?.profile ?? {}) as Record<string, unknown>;
+            if (!p?.handle) return prev;
+            return [
+              ...prev,
+              {
+                kind: "profile",
+                profile: {
+                  platform: String(p.platform ?? "unknown"),
+                  handle: String(p.handle),
+                  profileUrl: String(p.profileUrl ?? ""),
+                  bio: typeof p.bio === "string" ? p.bio : "",
+                  photos: Array.isArray(p.photos)
+                    ? p.photos
+                        .filter((ph): ph is Record<string, unknown> => !!ph && typeof ph === "object")
+                        .map((ph) => ({
+                          imageUrl: String(ph.imageUrl ?? ""),
+                          caption: typeof ph.caption === "string" ? ph.caption : "",
+                        }))
+                        .filter((ph) => ph.imageUrl)
+                        .slice(0, 5)
+                    : [],
+                  following: Array.isArray(p.following)
+                    ? p.following.filter((f): f is string => typeof f === "string").slice(0, 10)
+                    : [],
+                },
+              },
+            ];
+          }
           case "gift": {
             const g = (payload?.gift ?? {}) as Record<string, unknown>;
             if (!g?.name) return prev;
@@ -847,6 +971,7 @@ function AgentChat({
                   image: g.image ? String(g.image) : undefined,
                   why: g.why ? String(g.why) : undefined,
                   source: "firecrawl" as const,
+                  loved: g.loved === true,
                 },
               },
             ];
@@ -994,6 +1119,9 @@ function AgentChat({
           if (item.kind === "tool") {
             return <ToolCard key={item.id} item={item} />;
           }
+          if (item.kind === "profile") {
+            return <ProfileCard key={`profile-${item.profile.handle}`} profile={item.profile} />;
+          }
           return <GiftCard key={item.gift.id} gift={item.gift} />;
         })}
         <div ref={bottomRef} />
@@ -1037,7 +1165,7 @@ const DETAIL_QUESTIONS = [
   {
     id: "gender",
     text: "Gender?",
-    options: ["Female", "Male", "Non-binary", "Prefer not to say"],
+    options: ["Female", "Male"],
   },
   {
     id: "interest",
@@ -1194,7 +1322,7 @@ export function GiftQuiz() {
             Their social media
           </h2>
           <p style={{ margin: "0 0 26px", fontSize: 16, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .75)" }}>
-            Paste their Instagram or X handle, or a profile link. The agent reads their posts to find a gift that actually fits them.
+            Drop their Instagram, X or TikTok profile link. The agent reads their recent photos, captions and who they follow, then works out what they would love.
           </p>
           <input
             type="text"
@@ -1203,7 +1331,7 @@ export function GiftQuiz() {
             onKeyDown={(e) => {
               if (e.key === "Enter" && social.trim()) submitSocial(social.trim());
             }}
-            placeholder="@username or profile link"
+            placeholder="Paste their Instagram, X or TikTok link"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
@@ -1228,6 +1356,21 @@ export function GiftQuiz() {
               (e.currentTarget as HTMLInputElement).style.borderColor = "transparent";
             }}
           />
+          {(() => {
+            const v = social.toLowerCase();
+            const platform = v.includes("instagram.com")
+              ? "Instagram"
+              : v.includes("x.com") || v.includes("twitter.com")
+                ? "X"
+                : v.includes("tiktok.com")
+                  ? "TikTok"
+                  : null;
+            return platform ? (
+              <div style={{ marginTop: 12, fontSize: 14, color: "oklch(0.9 0.03 100 / .75)" }}>
+                Detected: <span style={{ color: "#ffb703", fontWeight: 700 }}>{platform}</span> profile
+              </div>
+            ) : null;
+          })()}
           <div style={{ marginTop: 18 }}>
             <button
               type="button"
