@@ -86,8 +86,10 @@ function GiftPhoto({ gift, height = 200 }: { gift: ChatGift; height?: number }) 
  *  the 5 most recent photos with their captions, and the accounts they
  *  follow. This is what the AI analysed to work out their type. */
 function ProfileCard({ profile }: { profile: ChatProfile }) {
+  const [failed, setFailed] = React.useState<Set<number>>(new Set());
   const platformLabel =
     profile.platform === "instagram" ? "Instagram" : profile.platform === "x" ? "X" : profile.platform === "tiktok" ? "TikTok" : "Social";
+  const visiblePhotos = profile.photos.filter((_, i) => !failed.has(i));
   return (
     <div
       style={{
@@ -106,18 +108,22 @@ function ProfileCard({ profile }: { profile: ChatProfile }) {
       {profile.bio ? (
         <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .8)" }}>{profile.bio}</div>
       ) : null}
-      {profile.photos.length > 0 ? (
+      {visiblePhotos.length > 0 ? (
         <div>
           <div style={{ marginTop: 12, fontSize: 13, fontWeight: 700, color: "oklch(0.9 0.03 100 / .7)" }}>
-            Recent photos ({profile.photos.length})
+            Recent photos ({visiblePhotos.length})
           </div>
           <div style={{ display: "flex", gap: 8, overflowX: "auto", marginTop: 8, paddingBottom: 4 }}>
-            {profile.photos.map((p, i) => (
+            {visiblePhotos.map((p, i) => (
               <div key={i} style={{ flex: "0 0 120px", width: 120 }}>
                 <img
                   src={p.imageUrl}
                   alt={p.caption || `Photo ${i + 1}`}
                   referrerPolicy="no-referrer"
+                  onError={() => {
+                    const origIndex = profile.photos.indexOf(p);
+                    setFailed((prev) => new Set(prev).add(origIndex));
+                  }}
                   style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 10, display: "block" }}
                 />
                 {p.caption ? (

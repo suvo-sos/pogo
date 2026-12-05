@@ -1771,8 +1771,10 @@ export async function* streamFindGifts(
     }
   }
   // Mark the top 3: gifts that match the agent's top 3 product ideas
-  // (from the social analysis) are the ones most likely to be loved.
-  // When there is no social analysis, the first 3 gifts are the top 3.
+  // (from the Analyst) are the ones most likely to be loved. Exactly 3
+  // get the badge — if more than 3 match (two ring lights, say), only
+  // the first 3 in list order keep it; if fewer match, the earliest
+  // unmarked gifts fill up to 3.
   const topNames = socialProducts.slice(0, 3).map((p) => p.name.toLowerCase());
   const matchesTop = (g: FoundGift): boolean => {
     if (topNames.length === 0) return false;
@@ -1782,10 +1784,24 @@ export async function* streamFindGifts(
       return words.length > 0 && words.some((w) => title.includes(w));
     });
   };
-  gifts = gifts.map((g, i) => ({
-    ...g,
-    loved: topNames.length > 0 ? matchesTop(g) : i < 3,
-  }));
+  const lovedFlags = gifts.map((g) => matchesTop(g));
+  // Cap at exactly 3: keep the first 3 loved, unmark the rest.
+  let kept = 0;
+  for (let i = 0; i < lovedFlags.length; i++) {
+    if (lovedFlags[i]) {
+      kept++;
+      if (kept > 3) lovedFlags[i] = false;
+    }
+  }
+  // Fill up to 3 if fewer than 3 matched.
+  let lovedCount = lovedFlags.filter(Boolean).length;
+  for (let i = 0; i < lovedFlags.length && lovedCount < 3; i++) {
+    if (!lovedFlags[i]) {
+      lovedFlags[i] = true;
+      lovedCount++;
+    }
+  }
+  gifts = gifts.map((g, i) => ({ ...g, loved: lovedFlags[i] ?? false }));
   yield {
     type: "tool_result",
     id: "pick-gifts",
