@@ -127,7 +127,7 @@ const DEMO_STYLE = `
 .pth-demo-cta{display:inline-flex;align-items:center;gap:.6em;height:2.9em;padding:0 1.45em;border-radius:999px;font-weight:600;letter-spacing:.01em;text-decoration:none;
 color:oklch(0.27 0.05 160);background:linear-gradient(180deg,oklch(0.975 0.02 88),oklch(0.92 0.04 84));
 box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 14px 26px -12px rgb(0 0 0 / .7);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
-.pth-demo-cta:hover{transform:translateY(-2px);box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 20px 30px -12px rgb(0 0 0 / .75)}
+@media (hover:hover){.pth-demo-cta:hover{transform:translateY(-2px);box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 20px 30px -12px rgb(0 0 0 / .75)}}
 .pth-demo-cta:focus-visible{outline:2px solid oklch(0.93 0.07 88);outline-offset:3px}
 .pth-quiz-in{animation:pth-quiz-in .7s ease 1.5s both}
 @keyframes pth-quiz-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}

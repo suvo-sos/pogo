@@ -905,10 +905,12 @@ export function MascotCards({
 .${cls} .mc-card:focus-visible{outline:none}
 .${cls} .mc-card:focus-visible .mc-ring{opacity:1}
 .${cls} .mc-thumb{transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+@media (hover: hover){
 .${cls} .mc-thumb:hover{transform:translateY(-3px) scale(1.06)}
+.${cls} .mc-act:hover{transform:scale(1.08);background:rgba(255,255,255,.16)}
+}
 .${cls} .mc-thumb:active{transform:scale(.94)}
 .${cls} .mc-act{transition:transform .3s cubic-bezier(.3,1.7,.5,1),background .2s}
-.${cls} .mc-act:hover{transform:scale(1.08);background:rgba(255,255,255,.16)}
 .${cls} .mc-act:active{transform:scale(.9)}
 `}</style>
       <div

@@ -670,6 +670,16 @@ function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => vo
   const [index, setIndex] = React.useState(0);
   const [copied, setCopied] = React.useState(false);
   const [imgsReady, setImgsReady] = React.useState(false);
+  // On a phone (touch, no hover) the pointer tilt + glare are just noise:
+  // there is no cursor to follow, and tracking the finger makes the deck
+  // feel jittery. Turn them off on coarse pointers so the deck sits
+  // still and smooth; the swipe/dock still works.
+  const [isTouch, setIsTouch] = React.useState(false);
+  React.useEffect(() => {
+    if (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) {
+      setIsTouch(true);
+    }
+  }, []);
   const imgCache = React.useRef(new Map<string, HTMLImageElement>());
 
   // Preload the product photos and only mount the deck once they have all
@@ -831,6 +841,8 @@ function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => vo
           cards={cards}
           label={"YOUR\nGIFTS"}
           nameSize={28}
+          tilt={isTouch ? 0 : 18}
+          glare={!isTouch}
           background="transparent"
           cardColor="oklch(0.24 0.05 160)"
           textColor="#f4f4f5"

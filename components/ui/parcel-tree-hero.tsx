@@ -172,7 +172,9 @@ const STYLE = `
 .pth-face{display:block;width:100%;height:100%;padding:0;margin:0;border:0;border-radius:3px;background:none;overflow:hidden;cursor:pointer;outline:none;
 box-shadow:calc(var(--sx) * 2px) calc(var(--sy) * 2px) 4px rgb(0 0 0 / .38),calc(var(--sx) * 13px) calc(var(--sy) * 13px) 24px -3px rgb(0 0 0 / .58);
 transition:transform .26s var(--pth-ease),box-shadow .26s var(--pth-ease),filter .26s var(--pth-ease)}
-.pth-face:hover,.pth-face:focus-visible{transform:scale(1.04);filter:brightness(1.06);
+@media (hover:hover){.pth-face:hover{transform:scale(1.04);filter:brightness(1.06);
+box-shadow:calc(var(--sx) * 3px) calc(var(--sy) * 3px) 6px rgb(0 0 0 / .34),calc(var(--sx) * 30px) calc(var(--sy) * 30px) 46px -6px rgb(0 0 0 / .62)}}
+.pth-face:focus-visible{transform:scale(1.04);filter:brightness(1.06);
 box-shadow:calc(var(--sx) * 3px) calc(var(--sy) * 3px) 6px rgb(0 0 0 / .34),calc(var(--sx) * 30px) calc(var(--sy) * 30px) 46px -6px rgb(0 0 0 / .62)}
 .pth-face:focus-visible{outline:2px solid oklch(0.93 0.07 88);outline-offset:3px}
 .pth-face img,.pth-float img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none;-webkit-user-drag:none}
