@@ -67,7 +67,15 @@ function GiftPhoto({ gift, height = 200 }: { gift: ChatGift; height?: number }) 
   );
 }
 
-function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: number }) {
+function GiftCard({
+  gift,
+  photoHeight = 200,
+  onBetterPrice,
+}: {
+  gift: ChatGift;
+  photoHeight?: number;
+  onBetterPrice?: (gift: ChatGift) => void;
+}) {
   const [copied, setCopied] = React.useState(false);
 
   const shareGift = async () => {
@@ -91,7 +99,6 @@ function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: n
     }
   };
 
-  const betterPriceUrl = `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(gift.name)}`;
   const cardStyle: React.CSSProperties = {
     display: "block",
     background: "oklch(0.24 0.05 160)",
@@ -153,11 +160,12 @@ function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: n
               Buy Now
             </a>
           ) : null}
-          <a
-            href={betterPriceUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => playClick()}
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              onBetterPrice?.(gift);
+            }}
             style={{
               flex: 1,
               background: "transparent",
@@ -168,12 +176,12 @@ function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: n
               fontSize: 14,
               fontWeight: 700,
               textAlign: "center",
-              textDecoration: "none",
+              cursor: "pointer",
               whiteSpace: "nowrap",
             }}
           >
             Better Price
-          </a>
+          </button>
           <button
             type="button"
             onClick={shareGift}
@@ -203,10 +211,266 @@ function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: n
   return <div style={cardStyle}>{body}</div>;
 }
 
+/** Better Price view: tapping "Better Price" on a gift shrinks that card
+ *  to a compact header at the top and runs the agent again to find the
+ *  same product on the other shops, cheapest first. Each option is a row
+ *  with the shop, the price, and a Buy Now button; the cheapest gets a
+ *  "Best price" badge. */
+function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void }) {
+  const [options, setOptions] = React.useState<ChatGift[]>([]);
+  const [status, setStatus] = React.useState("");
+  const [done, setDone] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/find-gifts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: "better-price",
+            product: gift.name,
+            locale: typeof navigator !== "undefined" ? navigator.language : undefined,
+            timeZone:
+              typeof Intl !== "undefined"
+                ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                : undefined,
+          }),
+        });
+        if (!res.ok || !res.body) throw new Error(`better-price ${res.status}`);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        for (;;) {
+          const { done: rDone, value } = await reader.read();
+          if (rDone) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split("\n\n");
+          buf = parts.pop() ?? "";
+          for (const part of parts) {
+            const lines = part.split("\n");
+            let ev = "";
+            const dataLines: string[] = [];
+            for (const line of lines) {
+              if (line.startsWith("event:")) ev = line.slice(6).trim();
+              else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+            }
+            const dataStr = dataLines.join("\n");
+            if (!dataStr) continue;
+            let payload: Record<string, unknown>;
+            try {
+              payload = JSON.parse(dataStr) as Record<string, unknown>;
+            } catch {
+              continue;
+            }
+            if (cancelled) return;
+            if (ev === "error") throw new Error(String(payload?.message ?? "agent error"));
+            if (ev === "message" && typeof payload?.text === "string") {
+              setStatus(payload.text);
+            } else if (ev === "gift") {
+              const g = (payload?.gift ?? {}) as Record<string, unknown>;
+              if (g?.name) {
+                setOptions((prev) => [
+                  ...prev,
+                  {
+                    id: String(g.id ?? `bp-${prev.length}`),
+                    name: String(g.name),
+                    brand: g.brand ? String(g.brand) : undefined,
+                    price: g.price ? String(g.price) : undefined,
+                    url: g.url ? String(g.url) : undefined,
+                    image: g.image ? String(g.image) : undefined,
+                    why: g.why ? String(g.why) : undefined,
+                    source: "firecrawl" as const,
+                  },
+                ]);
+              }
+            }
+          }
+        }
+      } catch {
+        if (!cancelled) setStatus("Couldn't find better prices. Please try again.");
+      } finally {
+        if (!cancelled) {
+          setDone(true);
+          playClick();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div style={{ width: "min(680px, 94vw)", margin: "0 auto", color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
+      {/* The chosen gift, shrunk and moved up. */}
+      <div
+        style={{
+          display: "flex",
+          gap: 12,
+          alignItems: "center",
+          background: "oklch(0.24 0.05 160)",
+          border: "1px solid oklch(0.42 0.05 160)",
+          borderRadius: 16,
+          padding: 10,
+          marginBottom: 18,
+        }}
+      >
+        <div style={{ width: 64, height: 64, borderRadius: 12, overflow: "hidden", flexShrink: 0 }}>
+          <GiftPhoto gift={gift} height={64} />
+        </div>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div
+            style={{
+              fontFamily: SERIF,
+              fontSize: 18,
+              lineHeight: 1.2,
+              overflow: "hidden",
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+            }}
+          >
+            {gift.name}
+          </div>
+          {gift.price ? (
+            <div style={{ marginTop: 4, fontSize: 16, color: "#ffb703", fontWeight: 800 }}>{gift.price}</div>
+          ) : null}
+        </div>
+      </div>
+
+      <h2 style={{ fontFamily: SERIF, fontSize: "clamp(28px, 5vw, 38px)", lineHeight: 1.05, margin: "0 0 6px", fontWeight: 500 }}>
+        Better prices
+      </h2>
+      <p style={{ margin: "0 0 18px", fontSize: 15, color: "oklch(0.9 0.03 100 / .75)" }}>
+        {done
+          ? options.length > 0
+            ? `${options.length} option${options.length > 1 ? "s" : ""} for the same product, cheapest first.`
+            : status || "No better prices found."
+          : status || "Finding better prices..."}
+      </p>
+
+      {!done && options.length === 0 ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+          <span
+            style={{
+              width: 16,
+              height: 16,
+              borderRadius: "50%",
+              border: "2px solid oklch(0.965 0.022 88 / .25)",
+              borderTopColor: "#ffb703",
+              animation: "pth-spin 0.8s linear infinite",
+              flexShrink: 0,
+            }}
+          />
+          <span style={{ fontSize: 15, color: "oklch(0.9 0.03 100 / .75)" }}>Checking the other shops...</span>
+        </div>
+      ) : null}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {options.map((opt, i) => (
+          <div
+            key={opt.id}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              background: "oklch(0.24 0.05 160)",
+              border: i === 0 && opt.price ? "1px solid #ffb703" : "1px solid oklch(0.42 0.05 160)",
+              borderRadius: 14,
+              padding: 12,
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 14, fontWeight: 700, color: "oklch(0.965 0.022 88)" }}>
+                  {opt.brand ?? "Shop"}
+                </span>
+                {i === 0 && opt.price ? (
+                  <span
+                    style={{
+                      background: "#ffb703",
+                      color: "#1d2b1a",
+                      borderRadius: 999,
+                      padding: "3px 10px",
+                      fontSize: 12,
+                      fontWeight: 800,
+                    }}
+                  >
+                    Best price
+                  </span>
+                ) : null}
+              </div>
+              <div
+                style={{
+                  marginTop: 3,
+                  fontSize: 13,
+                  color: "oklch(0.9 0.03 100 / .7)",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {opt.name}
+              </div>
+            </div>
+            {opt.price ? (
+              <div style={{ fontSize: 18, color: "#ffb703", fontWeight: 800, whiteSpace: "nowrap" }}>{opt.price}</div>
+            ) : null}
+            {opt.url ? (
+              <a
+                href={opt.url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => playClick()}
+                style={{
+                  flexShrink: 0,
+                  background: "#ffb703",
+                  color: "#1d2b1a",
+                  borderRadius: 999,
+                  padding: "10px 18px",
+                  fontSize: 14,
+                  fontWeight: 700,
+                  textDecoration: "none",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Buy Now
+              </a>
+            ) : null}
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "center", paddingTop: 20 }}>
+        <button
+          type="button"
+          onClick={onBack}
+          style={{
+            background: "transparent",
+            border: "1px solid oklch(0.965 0.022 88 / .4)",
+            color: "oklch(0.965 0.022 88)",
+            borderRadius: 999,
+            padding: "13px 28px",
+            fontSize: 15,
+            fontWeight: 700,
+            cursor: "pointer",
+          }}
+        >
+          ← Back to gifts
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** After the agent finishes, the chat clears and the gifts show as swipe
  *  cards: a horizontal snap-scroll carousel, one gift per card. Swipe on
  *  a phone, scroll or use the arrows on a computer. */
 function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => void }) {
+  const [betterPriceGift, setBetterPriceGift] = React.useState<ChatGift | null>(null);
   const trackRef = React.useRef<HTMLDivElement>(null);
   const [index, setIndex] = React.useState(0);
   const drag = React.useRef<{ startX: number; startLeft: number; active: boolean; moved: boolean }>({
@@ -263,6 +527,10 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
     }
   };
 
+  if (betterPriceGift) {
+    return <BetterPriceView gift={betterPriceGift} onBack={() => setBetterPriceGift(null)} />;
+  }
+
   return (
     <div style={{ width: "min(680px, 94vw)", margin: "0 auto", color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
       <h2 style={{ fontFamily: SERIF, fontSize: "clamp(30px, 6vw, 44px)", lineHeight: 1.05, margin: "0 0 6px", fontWeight: 500 }}>
@@ -293,7 +561,7 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
       >
         {gifts.map((g) => (
           <div key={g.id} data-swipe-card style={{ flex: "0 0 min(340px, 82vw)", scrollSnapAlign: "center" }}>
-            <GiftCard gift={g} photoHeight={240} />
+            <GiftCard gift={g} photoHeight={240} onBetterPrice={setBetterPriceGift} />
           </div>
         ))}
       </div>

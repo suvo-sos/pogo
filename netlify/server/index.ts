@@ -8,7 +8,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
-import { streamFindGifts } from "../../src/find-gifts.ts";
+import { streamBetterPrices, streamFindGifts } from "../../src/find-gifts.ts";
 
 const PORT = Number(process.env.PORT || 8080);
 // Static export output from `next build` (output: "export"). The React app
@@ -67,10 +67,12 @@ const server = http.createServer(async (req, res) => {
         connection: "keep-alive",
       });
       try {
-        for await (const event of streamFindGifts(answers, {
-          kiloKey: process.env.KILO_API_KEY,
-          firecrawlKey: process.env.FIRECRAWL_API_KEY,
-        })) {
+        const keys = { kiloKey: process.env.KILO_API_KEY, firecrawlKey: process.env.FIRECRAWL_API_KEY };
+        const stream =
+          answers.mode === "better-price" && typeof answers.product === "string" && answers.product.trim()
+            ? streamBetterPrices(answers.product.trim(), answers, keys)
+            : streamFindGifts(answers, keys);
+        for await (const event of stream) {
           res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
         }
       } catch (err) {

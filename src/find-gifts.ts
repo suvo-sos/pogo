@@ -704,6 +704,155 @@ async function analyzeSocial(text: string, kiloKey: string | undefined): Promise
   return [];
 }
 
+/** Find better prices for ONE product: the agent searches for that exact
+ *  product on each of the country's shops, scrapes each listing's price,
+ *  and streams the options cheapest-first. Used when the user taps
+ *  "Better Price" on a gift card. */
+export async function* streamBetterPrices(
+  productName: string,
+  answers: GiftAnswers,
+  keys: { kiloKey?: string; firecrawlKey?: string },
+): AsyncGenerator<AgentEvent> {
+  const ctx = countryContext(answers);
+  const shops = ctx.shops.slice(0, 3);
+
+  if (!keys.firecrawlKey) {
+    yield {
+      type: "message",
+      text: "I need the Firecrawl key to search the web for better prices.",
+    };
+    yield { type: "message_done" };
+    yield { type: "done" };
+    return;
+  }
+
+  yield {
+    type: "message",
+    text: `Finding better prices for ${productName} across ${shopNames(shops)}...`,
+  };
+  yield { type: "message_done" };
+
+  // One search per shop, pinned to that shop with site: + includeDomains,
+  // so the results are that shop's listings of this product.
+  const queries = shops.map((s) => `site:${s.domain} ${productName} buy`.trim().replace(/\s+/g, " "));
+  yield {
+    type: "tool",
+    id: "search-prices",
+    name: "search_web",
+    input: { queries },
+  };
+  const batches = await Promise.all(
+    queries.map((q, i) =>
+      firecrawlSearch(keys.firecrawlKey as string, q, {
+        limit: 10,
+        country: ctx.code,
+        includeDomains: [shops[i].domain],
+      }).catch(() => ({ web: [], images: [] })),
+    ),
+  );
+  const seen = new Set<string>();
+  const allResults = batches
+    .flatMap((b) => b.web)
+    .filter((r) => {
+      if (seen.has(r.url)) return false;
+      seen.add(r.url);
+      return true;
+    });
+  // Only real product pages of THIS product: the URL must be a product
+  // page, not an ebook, and the title must mention a word from the
+  // product name (so a loose match does not pass as the same product).
+  const nameWords = productName
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ")
+    .split(" ")
+    .filter((w) => w.length > 3);
+  const isSameProduct = (r: WebResult) => {
+    const title = r.title.toLowerCase();
+    return nameWords.length === 0 || nameWords.some((w) => title.includes(w));
+  };
+  const notEbook = (r: WebResult) => {
+    const hay = `${r.url} ${r.title}`.toLowerCase();
+    return !hay.includes("ebook") && !hay.includes("kindle");
+  };
+  const productPages = allResults.filter(
+    (r) => isProductPageUrl(r.url) && notEbook(r) && isSameProduct(r) && !/^https?:\/\//i.test(r.title.trim()),
+  );
+  yield {
+    type: "tool_result",
+    id: "search-prices",
+    output: `Found ${productPages.length} listings.`,
+    status: productPages.length > 0 ? "done" : "error",
+  };
+  if (productPages.length === 0) throw new Error("no better prices found");
+
+  // Scrape each listing for its real price (and photo). A scrape that
+  // fails just leaves the search data in place.
+  const imageByUrl = new Map<string, string>();
+  for (const b of batches) {
+    for (const img of b.images) {
+      const abs = absoluteImageUrl(img.imageUrl, img.url);
+      if (!abs) continue;
+      if (!imageByUrl.has(normalizeUrl(img.url))) imageByUrl.set(normalizeUrl(img.url), abs);
+    }
+  }
+  const enriched = await Promise.all(
+    productPages.slice(0, 10).map(async (r, i) => {
+      const price = extractPrice(r.description);
+      const gift: FoundGift = {
+        id: `bp-${i}`,
+        name: r.title,
+        brand: hostOf(r.url).replace(/^www\./, ""),
+        price,
+        url: r.url,
+        image: imageByUrl.get(normalizeUrl(r.url)),
+        why: undefined,
+        source: "firecrawl",
+      };
+      if (gift.price && gift.image) return gift;
+      const s = await firecrawlScrape(keys.firecrawlKey as string, r.url);
+      return { ...gift, price: s.price ?? gift.price, image: s.image ?? gift.image };
+    }),
+  );
+  // Cheapest first (priced listings first, unpriced last). Dedupe by
+  // normalized title + shop so the same listing does not repeat, and
+  // drop zero prices (a ₹0.00 "price" is a broken extraction).
+  const normTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const seenKey = new Set<string>();
+  const options = enriched
+    .filter((g) => {
+      const p = priceNumber(g.price);
+      if (g.price && p === null) return false; // price string present but parses to 0
+      const key = `${normTitle(g.name)}|${g.brand ?? ""}`;
+      if (seenKey.has(key)) return false;
+      seenKey.add(key);
+      return true;
+    })
+    .sort((a, b) => {
+      const pa = priceNumber(a.price);
+      const pb = priceNumber(b.price);
+      if (pa === null && pb === null) return 0;
+      if (pa === null) return 1;
+      if (pb === null) return -1;
+      return pa - pb;
+    })
+    .slice(0, 6);
+  if (options.length === 0) throw new Error("no better prices found");
+
+  for (const gift of options) {
+    yield { type: "gift", gift };
+  }
+  const cheapest = options[0];
+  yield {
+    type: "message",
+    text:
+      cheapest && cheapest.price
+        ? `Best price is ${cheapest.price} on ${cheapest.brand ?? "a shop"} — tap Buy Now on any option to get it.`
+        : `Here are ${options.length} options for ${productName} — tap Buy Now on any of them.`,
+  };
+  yield { type: "message_done" };
+  yield { type: "done" };
+}
+
 export async function* streamFindGifts(
   answers: GiftAnswers,
   keys: { kiloKey?: string; firecrawlKey?: string },
