@@ -118,6 +118,35 @@ const TOOL_LABELS: Record<string, string> = {
   pick_gifts: "Picking the best gifts",
 };
 
+/** Short screens: shrink the quiz so the whole step fits in 100dvh
+ *  instead of scrolling the page. The option cards are the flexible
+ *  part — smaller icons, tighter padding and gaps. Inline styles win
+ *  over plain classes, so these rules use !important. */
+const GQ_COMPACT_STYLE = `
+@media (max-height: 760px) {
+  .gq-title { font-size: 28px !important; margin-bottom: 16px !important; }
+  .gq-dots { margin-bottom: 12px !important; }
+  .gq-spacer { height: 28px !important; }
+  .gq-grid { gap: 8px !important; }
+  .gq-opt { padding: 12px 6px 10px !important; gap: 8px !important; }
+  .gq-opt svg { width: 44px !important; height: 44px !important; }
+  .gq-skip { margin-top: 16px !important; }
+  .gq-custom { padding: 18px 16px 16px !important; gap: 10px !important; }
+  .gq-custom svg { width: 36px !important; height: 36px !important; }
+}
+@media (max-height: 600px) {
+  .gq-title { font-size: 24px !important; margin-bottom: 12px !important; }
+  .gq-dots { margin-bottom: 10px !important; }
+  .gq-spacer { height: 20px !important; }
+  .gq-grid { gap: 6px !important; }
+  .gq-opt { padding: 8px 6px !important; gap: 6px !important; font-size: 13px !important; }
+  .gq-opt svg { width: 32px !important; height: 32px !important; }
+  .gq-skip { margin-top: 12px !important; }
+  .gq-custom { padding: 14px 14px 12px !important; gap: 8px !important; }
+  .gq-custom svg { width: 28px !important; height: 28px !important; }
+}
+`;
+
 function GiftPhoto({ gift, height = 200 }: { gift: ChatGift; height?: number }) {
   const [failed, setFailed] = React.useState(false);
   if (!gift.image || failed) {
@@ -483,7 +512,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
   }, []);
 
   return (
-    <div style={{ width: "min(680px, 94vw)", margin: "0 auto", color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
+    <div style={{ width: "min(680px, 94vw)", height: "100%", margin: "0 auto", display: "flex", flexDirection: "column", minHeight: 0, color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
       {/* The chosen gift, shrunk and moved up. */}
       <div
         style={{
@@ -495,6 +524,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
           borderRadius: 16,
           padding: 10,
           marginBottom: 18,
+          flexShrink: 0,
         }}
       >
         <div style={{ width: 64, height: 64, borderRadius: 12, overflow: "hidden", flexShrink: 0 }}>
@@ -520,10 +550,10 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
         </div>
       </div>
 
-      <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(28px, 5vw, 38px)", lineHeight: 1.05, margin: "0 0 6px", fontWeight: 500 }}>
+      <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(28px, 5vw, 38px)", lineHeight: 1.05, margin: "0 0 6px", fontWeight: 500, flexShrink: 0 }}>
         Better prices
       </h2>
-      <p style={{ margin: "0 0 18px", fontSize: 15, color: "oklch(0.9 0.03 100 / .75)" }}>
+      <p style={{ margin: "0 0 18px", fontSize: 15, color: "oklch(0.9 0.03 100 / .75)", flexShrink: 0 }}>
         {done
           ? options.length > 0
             ? `${options.length} option${options.length > 1 ? "s" : ""} for the same product, cheapest first.`
@@ -548,7 +578,9 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
         </div>
       ) : null}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {/* The options list is the flexible part: it scrolls internally
+          when there are many shops, so the page itself never scrolls. */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minHeight: 0, overflowY: "auto", paddingRight: 2 }}>
         {options.map((opt, i) => (
           <div
             key={opt.id}
@@ -623,7 +655,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
         ))}
       </div>
 
-      <div style={{ display: "flex", justifyContent: "center", paddingTop: 20 }}>
+      <div style={{ display: "flex", justifyContent: "center", paddingTop: 20, flexShrink: 0 }}>
         <button
           type="button"
           onClick={onBack}
@@ -823,15 +855,19 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
 
   if (!imgsReady) {
     return (
-      <div style={{ width: "min(680px, 94vw)", margin: "0 auto", padding: "60px 0", textAlign: "center", color: "oklch(0.965 0.022 88)", fontSize: 16 }}>
+      <div style={{ width: "min(680px, 94vw)", height: "100%", margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "oklch(0.965 0.022 88)", fontSize: 16 }}>
         Laying out your gifts…
       </div>
     );
   }
 
   return (
-    <div style={{ width: "min(680px, 94vw)", margin: "0 auto", color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
-      <div style={{ width: "100%", height: "min(700px, 74dvh)", minHeight: 520 }}>
+    <div style={{ width: "min(680px, 94vw)", height: "100%", margin: "0 auto", display: "flex", flexDirection: "column", minHeight: 0, color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
+      {/* The deck is the flexible part: it takes whatever height is left
+          after the badge and buttons, so the whole page fits in 100dvh.
+          minHeight 0 on the deck itself lets it shrink below the card
+          component's 360px floor on very short screens. */}
+      <div style={{ width: "100%", flex: 1, minHeight: 0 }}>
         <MascotCards
           cards={cards}
           label={"YOUR\nGIFTS"}
@@ -853,17 +889,17 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
             const g = gifts[i >= 0 ? i : 0];
             if (g?.url) window.open(g.url, "_blank", "noreferrer");
           }}
-          style={{ width: "100%", height: "100%" }}
+          style={{ width: "100%", height: "100%", minHeight: 0 }}
         />
       </div>
       {gift.loved ? (
-        <div style={{ display: "flex", justifyContent: "center", marginTop: 4 }}>
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 4, flexShrink: 0 }}>
           <span style={{ background: "#ffb703", color: "#1d2b1a", borderRadius: 999, padding: "6px 14px", fontSize: 13, fontWeight: 800 }}>
             ★ Most likely to be loved
           </span>
         </div>
       ) : null}
-      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+      <div style={{ display: "flex", gap: 8, marginTop: 14, flexShrink: 0 }}>
         {gift.url ? (
           <a
             href={gift.url}
@@ -931,7 +967,7 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
           {copied ? "✓" : "↗"}
         </button>
       </div>
-      <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
+      <div style={{ display: "flex", justifyContent: "center", marginTop: 16, flexShrink: 0 }}>
         <button
           type="button"
           onClick={onRestart}
@@ -1269,7 +1305,8 @@ export function AgentChat() {
     <div
       style={{
         width: "min(680px, 94vw)",
-        maxHeight: "92dvh",
+        height: "100%",
+        minHeight: 0,
         margin: "0 auto",
         display: "flex",
         flexDirection: "column",
@@ -1382,6 +1419,7 @@ export function GiftQuiz() {
     <button
       type="button"
       onClick={onSkip}
+      className="gq-skip"
       style={{
         marginTop: 26,
         background: "transparent",
@@ -1398,7 +1436,7 @@ export function GiftQuiz() {
   );
 
   const optionGrid = (options: readonly string[], onPick: (v: string) => void) => (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(104px, 1fr))", gap: 10, maxWidth: 560, margin: "0 auto" }}>
+    <div className="gq-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(104px, 1fr))", gap: 10, maxWidth: 560, margin: "0 auto" }}>
       {options.map((opt) => {
         const Icon = OPTION_ICONS[opt];
         return (
@@ -1406,6 +1444,7 @@ export function GiftQuiz() {
             key={opt}
             type="button"
             onClick={() => onPick(opt)}
+            className="gq-opt"
             style={{
               background: "oklch(0.965 0.022 88)",
               color: "#1d2b1a",
@@ -1448,8 +1487,13 @@ export function GiftQuiz() {
   const priceValue = customPrice.replace(/[^0-9.]/g, "");
 
   return (
-    <div style={{ width: "min(680px, 92vw)", margin: "0 auto", paddingBottom: 40, textAlign: "center", color: "oklch(0.965 0.022 88)" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 18 }}>
+    <div style={{ width: "min(680px, 92vw)", height: "100%", margin: "0 auto", display: "flex", flexDirection: "column", minHeight: 0, textAlign: "center", color: "oklch(0.965 0.022 88)" }}>
+      <style>{GQ_COMPACT_STYLE}</style>
+      {/* margin: auto 0 centers the step when it fits, and top-aligns it
+          when it doesn't — a very short screen clips the bottom (skip
+          link) instead of the title. */}
+      <div style={{ margin: "auto 0", width: "100%", minHeight: 0 }}>
+      <div className="gq-dots" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 18 }}>
         {steps.map((_, i) => (
           <span
             key={i}
@@ -1466,10 +1510,10 @@ export function GiftQuiz() {
 
       {step.kind === "social" ? (
         <>
-          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(26px, 5vw, 44px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
+          <h2 className="gq-title" style={{ fontFamily: DISPLAY, fontSize: "clamp(26px, 5vw, 44px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
             Paste The Social Media Of the person You wanted to Gift
           </h2>
-          <div style={{ height: 60 }} />
+          <div className="gq-spacer" style={{ height: 60 }} />
           {/* Input + buttons share one 440px column: the input is full
               width and the two buttons split the row equally. */}
           <div style={{ width: "100%", maxWidth: 440, margin: "0 auto" }}>
@@ -1576,7 +1620,7 @@ export function GiftQuiz() {
         </>
       ) : step.kind === "detail" ? (
         <>
-          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
+          <h2 className="gq-title" style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
             {step.q.text}
           </h2>
           {optionGrid(step.q.options, (v) => chooseDetail(step.q.id, v))}
@@ -1584,11 +1628,12 @@ export function GiftQuiz() {
         </>
       ) : (
         <>
-          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
+          <h2 className="gq-title" style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
             What's your budget?
           </h2>
           {showCustomPrice ? (
             <div
+              className="gq-custom"
               style={{
                 maxWidth: 420,
                 margin: "0 auto",
@@ -1692,6 +1737,7 @@ export function GiftQuiz() {
           {!showCustomPrice ? skipButton(() => chooseBudget(null), "Skip this question") : null}
         </>
       )}
+      </div>
     </div>
   );
 }

@@ -78,10 +78,16 @@ export function useGiftFlow(): GiftFlowValue {
 
 /** The green page shell the quiz, agent chat and deck all sit on — the
  *  same background and centering the quiz overlay used on the home page
- *  (green section bg oklch(0.3 0.055 160), centered 680px column). */
+ *  (green section bg oklch(0.3 0.055 160), centered 680px column).
+ *  Fixed 100dvh + overflow hidden: the page itself never scrolls.
+ *  Content inside must fit the viewport — each page's root is a flex
+ *  column with height 100% and minHeight 0, and the flexible part
+ *  (option grid / chat list / deck) shrinks to the space that's left. */
 export const FLOW_PAGE_STYLE: React.CSSProperties = {
   background: "oklch(0.3 0.055 160)",
-  minHeight: "100dvh",
+  height: "100dvh",
+  overflow: "hidden",
+  boxSizing: "border-box",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",

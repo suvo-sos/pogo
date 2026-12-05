@@ -628,7 +628,9 @@ export function MascotCards({
     if (!el) return;
     const fit = () => {
       const r = el.getBoundingClientRect();
-      const s = Math.min(r.width / STAGE_W, Math.max(360, r.height) / STAGE_H);
+      // Floor of 240 (not 360): on a very short screen the stage scales
+      // down to fit instead of overflowing and getting clipped.
+      const s = Math.min(r.width / STAGE_W, Math.max(240, r.height) / STAGE_H);
       setScale(Math.max(0.2, Math.min(1.6, s)));
       st.dirty = true;
     };
