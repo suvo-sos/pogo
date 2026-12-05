@@ -350,6 +350,83 @@ function isProductPageUrl(u: string): boolean {
   return false;
 }
 
+/** True for a search / category / listing / filters page — never a product. */
+function isListingPath(path: string): boolean {
+  return (
+    path === "/s" ||
+    path.startsWith("/s/") ||
+    path.startsWith("/search") ||
+    path.startsWith("/q/") ||
+    path.startsWith("/products/") ||
+    path === "/products" ||
+    path.includes("/collections/") ||
+    path.includes("/collection/") ||
+    path.includes("/browse/") ||
+    path.includes("/c/kp/") ||
+    path.includes("/category") ||
+    path.includes("/categories/") ||
+    path.includes("/market/") ||
+    path.includes("/filters") ||
+    path.includes("/blog") ||
+    path.includes("/article") ||
+    path.includes("/news/") ||
+    path.includes("/guide") ||
+    path.includes("/list/") ||
+    path.includes("/groups/") ||
+    path.includes("/posts/")
+  );
+}
+
+/** True for a result that is not a real product page at all (article,
+ *  search/category/listing page, or a video/social/Q&A page). Used for the
+ *  fallback tier when the strict shop whitelist finds too few products. */
+function isBadResult(u: string): boolean {
+  const lower = u.toLowerCase();
+  if (
+    lower.includes("/blog") ||
+    lower.includes("/article") ||
+    lower.includes("/news/") ||
+    lower.includes("/guide") ||
+    lower.includes("/list/")
+  ) {
+    return true;
+  }
+  const host = hostOf(u);
+  if (
+    host === "youtube.com" ||
+    host === "www.youtube.com" ||
+    host === "facebook.com" ||
+    host === "www.facebook.com" ||
+    host === "reddit.com" ||
+    host === "www.reddit.com" ||
+    host === "twitter.com" ||
+    host === "www.twitter.com" ||
+    host === "x.com" ||
+    host === "www.x.com" ||
+    host === "instagram.com" ||
+    host === "www.instagram.com" ||
+    host === "pinterest.com" ||
+    host === "www.pinterest.com" ||
+    host === "quora.com" ||
+    host === "www.quora.com" ||
+    host === "bgr.com" ||
+    host === "www.bgr.com" ||
+    host === "popsugar.com" ||
+    host === "www.popsugar.com" ||
+    host === "theverge.com" ||
+    host === "www.theverge.com" ||
+    host === "wired.com" ||
+    host === "www.wired.com"
+  ) {
+    return true;
+  }
+  try {
+    return isListingPath(new URL(u).pathname.toLowerCase());
+  } catch {
+    return true;
+  }
+}
+
 type WebResult = { title: string; url: string; description?: string };
 
 async function firecrawlSearch(
@@ -546,8 +623,14 @@ export async function* streamFindGifts(
   // pattern is the only proof a result is a real product. A category page,
   // list page, Q&A page or an unknown shop is never a gift, even if it
   // means fewer cards. Also drop results whose title is just a URL.
+  // Tiered fallback so the search does not fail outright: if the strict
+  // whitelist finds too few, use the clean list (no articles, no listing
+  // pages, no video/social/Q&A) so the user still gets gifts instead of
+  // an error. A few good cards beat an error screen.
   const titled = allResults.filter((r) => !/^https?:\/\//i.test(r.title.trim()));
-  const webResults = titled.filter((r) => isProductPageUrl(r.url)).slice(0, 6);
+  const strictResults = titled.filter((r) => isProductPageUrl(r.url));
+  const cleanResults = titled.filter((r) => !isBadResult(r.url));
+  const webResults = (strictResults.length >= 3 ? strictResults : cleanResults).slice(0, 6);
   const imageByUrl = new Map<string, string>();
   for (const b of batches) {
     for (const img of b.images) {
