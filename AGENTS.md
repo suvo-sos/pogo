@@ -28,7 +28,7 @@ for why the project exists, what is done, and what is left.
 | App | Theme | Netlify primitive | Status |
 |-----|-------|-------------------|--------|
 | **Pogo** | Holiday game to play after dinner | Netlify Server | Live, needs AI game content |
-| **Gift Guide** | A gift guide for the impossible friend | Netlify Agent Runners | In progress, component pending |
+| **Gift Guide** | A gift guide for the impossible friend | Netlify Agent Runners | In progress — agent live, results show as a MascotCards deck (2026-12-05) |
 
 **The bar (Suvo's words):** real and useful beats gimmicks. No cheap ideas.
 No re-pitch of anything he already rejected (see §6). A pick must be genuinely
@@ -126,6 +126,18 @@ primitive here; Server was a forced fit for a gift guide).
   Netlify Agent Runners. Whether this replaces Pogo or is a second app
   alongside Pogo is **unresolved** — Suvo did not answer that question.
   Assume second app (rules allow 2 per week) unless he says otherwise.
+- **Gift results (2026-12-05):** after the agent finishes, the chat clears
+  and gifts show as a **MascotCards deck** (`GiftDeck` in
+  `components/gift-quiz.tsx`, component in `components/ui/mascot-cards.tsx`
+  — the swipe-cards carousel is gone). Real product photo drawn into the
+  card's character area via custom `render`, contain-fit in a padded tile;
+  tilt / glare / squish / swipe / dock all live. Buy Now (with price) /
+  Better Price / Share under the deck act on the front gift. Verified live
+  on the Cloudflare preview 3x. **Still open: photo reliability is
+  upstream** — some gifts arrive with no usable photo (search-image
+  exact-URL match misses, 8s page scrape often empty on Amazon) and show
+  the fallback mascot blob; a white product on a white packshot can read
+  as a blank tile.
 - **Codebase ready:** shadcn project structure, Tailwind CSS v4, TypeScript
   (see §2) — all in place in `~/workspace/netlify-unwrapped/pogo`.
   Default component path is **`/components/ui`** (already exists:
