@@ -288,6 +288,46 @@ async function firecrawlSearch(
   return { web, images };
 }
 
+/** Resolve a possibly-relative image URL against the product page URL. */
+function absoluteImageUrl(img: string | undefined, pageUrl: string): string | undefined {
+  if (!img) return undefined;
+  const src = img.trim();
+  if (!src || src.startsWith("data:") || src.startsWith("blob:")) return undefined;
+  try {
+    return new URL(src, pageUrl).toString();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Pick the main product photo out of a page's HTML: skip logos, icons,
+ *  favicons and tracking pixels; prefer a large image from the page. */
+function pickPhotoFromHtml(html: string, pageUrl: string): string | undefined {
+  const seen = new Set<string>();
+  const imgRe = /<img[^>]+src=["']([^"']+)["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = imgRe.exec(html)) !== null) {
+    const abs = absoluteImageUrl(m[1], pageUrl);
+    if (!abs || seen.has(abs)) continue;
+    seen.add(abs);
+    const lower = abs.toLowerCase();
+    if (
+      lower.includes("logo") ||
+      lower.includes("icon") ||
+      lower.includes("favicon") ||
+      lower.includes("sprite") ||
+      lower.includes("placeholder") ||
+      lower.endsWith(".svg") ||
+      lower.includes("1x1") ||
+      lower.includes("pixel")
+    ) {
+      continue;
+    }
+    return abs;
+  }
+  return undefined;
+}
+
 /** Scrape one product page for its real price and main photo.
  *  Returns {} on any failure so a bad page never kills the run. */
 async function firecrawlScrape(
@@ -298,13 +338,14 @@ async function firecrawlScrape(
     const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ url, formats: ["markdown"], onlyMainContent: true }),
-      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({ url, formats: ["markdown", "html"], onlyMainContent: true }),
+      signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) return {};
     const data = (await res.json()) as {
       data?: {
         markdown?: string;
+        html?: string;
         metadata?: { ogImage?: string; "og:image"?: string; title?: string };
       };
     };
@@ -314,8 +355,12 @@ async function firecrawlScrape(
     const nearPrice = md.match(/price[^$\n]{0,60}\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/i);
     if (nearPrice) price = `$${nearPrice[1]}`;
     if (!price) price = extractPrice(md);
-    const image =
-      data?.data?.metadata?.ogImage || data?.data?.metadata?.["og:image"] || undefined;
+    // Photo: the page's og image first, else the main photo from its HTML.
+    const og = absoluteImageUrl(
+      data?.data?.metadata?.ogImage || data?.data?.metadata?.["og:image"],
+      url,
+    );
+    const image = og ?? pickPhotoFromHtml(String(data?.data?.html ?? "").slice(0, 200000), url);
     return { price, image };
   } catch {
     return {};
@@ -420,9 +465,11 @@ export async function* streamFindGifts(
   const imagesByHost = new Map<string, string>();
   for (const b of batches) {
     for (const img of b.images) {
-      if (!imageByUrl.has(normalizeUrl(img.url))) imageByUrl.set(normalizeUrl(img.url), img.imageUrl);
+      const abs = absoluteImageUrl(img.imageUrl, img.url);
+      if (!abs) continue;
+      if (!imageByUrl.has(normalizeUrl(img.url))) imageByUrl.set(normalizeUrl(img.url), abs);
       const h = hostOf(img.url);
-      if (h && !imagesByHost.has(h)) imagesByHost.set(h, img.imageUrl);
+      if (h && !imagesByHost.has(h)) imagesByHost.set(h, abs);
     }
   }
   /** Best photo for a product URL: exact page match, else any image from the same site. */
@@ -507,8 +554,11 @@ export async function* streamFindGifts(
   }
   // Enrich every gift with its real price and main photo by scraping the
   // product page. A scrape that fails just leaves the search data in place.
+  // Skip pages that already have a price and a photo from the search, so
+  // the run stays fast. Slow scrapes time out quickly and never block.
   const enriched = await Promise.all(
     gifts.map(async (g) => {
+      if (g.price && g.image) return g;
       const s = await firecrawlScrape(keys.firecrawlKey as string, g.url);
       return {
         ...g,
