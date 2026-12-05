@@ -137,20 +137,19 @@ function buildQueries(
 }
 
 /** The full Firecrawl search configuration the agent plans before
- *  searching: the queries, the shops to include, the junk to exclude,
- *  and the geo-targeting. Built by the LLM (planSearch) from the user's
- *  answers, with a deterministic fallback when the LLM is unavailable. */
+ *  searching: a list of searches, one per shop. The AGENT decides the
+ *  queries, which shop each query targets, the country, the location and
+ *  the limit — the code only executes the plan, it does not configure
+ *  the search. There is a deterministic fallback (defaultSearchConfig)
+ *  only for when the LLM planner is unavailable. */
 type SearchConfig = {
-  queries: string[];
-  includeDomains: string[];
-  excludeDomains: string[];
-  country: string;
-  location?: string;
+  searches: { query: string; includeDomains: string[]; country: string; location?: string }[];
   limit: number;
 };
 
-/** Domains that never sell products. Excluded from every search as a
- *  backstop, even though includeDomains already restricts the results. */
+/** Domains that never sell products. Excluded from a search only when
+ *  that search has no include list (includeDomains and excludeDomains
+ *  cannot be sent together — Firecrawl rejects it with a 400). */
 const EXCLUDE_DOMAINS = [
   "quora.com",
   "youtube.com",
@@ -164,40 +163,57 @@ const EXCLUDE_DOMAINS = [
 ];
 
 /** Deterministic search config from the answers — the fallback when the
- *  LLM planner is unavailable, slow, or returns bad JSON. Uses the
- *  deterministic queries (buildQueries), the country's shops, and the
- *  standard junk exclusion list. */
+ *  LLM planner is unavailable, slow, or returns bad JSON. One search
+ *  per shop (cycling the country's shops), because includeDomains with
+ *  2+ domains returns 0 results from Firecrawl. */
 function defaultSearchConfig(
   interests: string[],
   budget: string,
   ctx: { currency: string; symbol: string; code: string; shops: { domain: string; inurl?: string }[] },
 ): SearchConfig {
+  const queries = buildQueries(interests, budget, ctx);
+  const shops = ctx.shops.map((s) => s.domain);
   return {
-    queries: buildQueries(interests, budget, ctx),
-    includeDomains: ctx.shops.map((s) => s.domain),
-    excludeDomains: EXCLUDE_DOMAINS,
-    country: ctx.code,
+    searches: queries.map((query, i) => ({
+      query,
+      includeDomains: [shops[i % shops.length]],
+      country: ctx.code,
+    })),
     limit: 15,
   };
 }
 
-const SEARCH_PLANNER_SYSTEM = `You are a gift-search planner. You configure a Firecrawl web search that finds real products a person can buy as a gift. You must output the search configuration as JSON.
+const SEARCH_PLANNER_SYSTEM = `You are a gift-search planner. You configure Firecrawl web searches that find real products a person can buy as a gift. You must output the search configuration as JSON.
 
-Rules:
-- queries: exactly 3 search queries. Each query names ONE specific product type the recipient would like (for example "wireless earbuds", "scented candle", "leather wallet"). Never use generic phrases like "best gifts", "gift ideas", or "gifts for mom" — those return list articles and shop search pages, not buyable products. Each query must include the budget as a price phrase in the local currency (for example "under ₹2000") and the word "buy", so the search returns products the shopper can actually buy.
-- includeDomains: the country's top online shopping sites, 2 to 3 domains. These are the ONLY sites the search returns results from. For India use amazon.in and flipkart.com. For the US use amazon.com, walmart.com and target.com. For the UK use amazon.co.uk and argos.co.uk. Pick the real top shops for the shopper's country.
-- excludeDomains: domains that never sell products and must never appear: quora.com, youtube.com, pinterest.com, reddit.com, facebook.com, instagram.com, twitter.com, x.com, wikipedia.org.
+Firecrawl v2 search filters you can use (docs.firecrawl.dev/api-reference/endpoint/search):
+- query: the search text (max 500 chars). Use specific product names, not generic phrases.
+- limit: results per search (1-100). Use 15.
+- country: ISO country code, geo-targets results (for example IN, US, GB).
+- location: a city and region string (for example "Mumbai, Maharashtra, India"). Set BOTH location and country for the best geo-targeting.
+- includeDomains: restrict results to these domains ONLY.
+- excludeDomains: domains that must never appear.
+- ignoreInvalidURLs: true drops dead or junk links.
+- timeout: max search time in ms (use 30000).
+- sources: [{"type": "web"}, {"type": "images"}] so results can carry photos.
+
+Hard rules you must follow — these are real Firecrawl behaviors, not suggestions:
+- NEVER put includeDomains and excludeDomains in the same search. Firecrawl rejects that combination with a 400 error. Use includeDomains to search only the shops, and leave excludeDomains out.
+- includeDomains accepts exactly ONE domain per search. If you list 2 or more domains in one search, Firecrawl returns 0 results. So each search targets exactly ONE shop.
+- queries: exactly 3 searches. Each query names ONE specific product type the recipient would like (for example "wireless earbuds", "scented candle", "leather wallet"). Never use generic phrases like "best gifts", "gift ideas", or "gifts for mom" — those return list articles and shop search pages, not buyable products. Each query must include the budget as a price phrase in the local currency (for example "under ₹2000") and the word "buy", so the search returns products the shopper can actually buy.
+- Spread the 3 searches across the country's top shopping sites. For India, search 1 on amazon.in, search 2 on flipkart.com, search 3 on amazon.in again. For the US, amazon.com, walmart.com, target.com. Pick the real top shops for the shopper's country.
 - country: the shopper's ISO country code (for example IN, US, GB).
 - location: a city and region string for geo-targeting (for example "Mumbai, Maharashtra, India"). Use the country's largest city when the shopper's city is unknown.
 - limit: 15.
-- Output ONLY a JSON object, no other text, no markdown fences, no explanation:
-{"queries": ["...", "...", "..."], "includeDomains": ["...", "..."], "excludeDomains": ["...", "..."], "country": "IN", "location": "...", "limit": 15}`;
+
+Output ONLY a JSON object, no other text, no markdown fences, no explanation:
+{"searches": [{"query": "...", "includeDomains": ["amazon.in"], "country": "IN", "location": "..."}, {"query": "...", "includeDomains": ["flipkart.com"], "country": "IN", "location": "..."}, {"query": "...", "includeDomains": ["amazon.in"], "country": "IN", "location": "..."}], "limit": 15}`;
 
 /** Plan the Firecrawl search with the LLM: given the shopper's answers,
- *  the agent configures the queries, the shops, the exclusions and the
- *  geo-targeting BEFORE searching. Best-effort with a 25s cap — if the
- *  model is slow, errors, or returns bad JSON, the deterministic config
- *  is used instead, so the run never fails on this step. */
+ *  the agent configures the queries, which shop each query targets, the
+ *  country, the location and the limit BEFORE searching. Best-effort
+ *  with a 25s cap — if the model is slow, errors, or returns bad JSON,
+ *  the deterministic config is used instead, so the run never fails on
+ *  this step. */
 async function planSearch(
   brief: string,
   interests: string[],
@@ -215,28 +231,30 @@ async function planSearch(
     const json = raw.match(/\{[\s\S]*\}/)?.[0];
     if (!json) return fallback;
     const parsed = JSON.parse(json) as Partial<SearchConfig>;
-    const queries = Array.isArray(parsed.queries)
-      ? parsed.queries.filter((q) => typeof q === "string" && q.trim()).slice(0, 3)
-      : [];
-    const includeDomains = Array.isArray(parsed.includeDomains)
-      ? parsed.includeDomains.filter((d) => typeof d === "string" && d.trim())
-      : [];
-    const excludeDomains = Array.isArray(parsed.excludeDomains)
-      ? parsed.excludeDomains.filter((d) => typeof d === "string" && d.trim())
-      : [];
-    // A plan with no usable queries or no shops is not a plan — use the
+    if (!Array.isArray(parsed.searches)) return fallback;
+    // Validate each search: it needs a query and exactly one shop. If
+    // the agent listed 2+ domains, keep only the first (Firecrawl
+    // returns 0 for a multi-domain include list) — the system prompt
+    // tells it not to, so this is only a guardrail.
+    const searches = parsed.searches
+      .filter((s) => s && typeof s.query === "string" && s.query.trim())
+      .map((s) => ({
+        query: s.query.trim(),
+        includeDomains: (Array.isArray(s.includeDomains) ? s.includeDomains : [])
+          .filter((d) => typeof d === "string" && d.trim())
+          .slice(0, 1),
+        country:
+          typeof s.country === "string" && s.country.trim() ? s.country.trim().toUpperCase() : ctx.code,
+        location:
+          typeof s.location === "string" && s.location.trim() ? s.location.trim() : undefined,
+      }))
+      .filter((s) => s.includeDomains.length > 0)
+      .slice(0, 3);
+    // A plan with no usable searches is not a plan — use the
     // deterministic fallback rather than searching with garbage.
-    if (queries.length === 0 || includeDomains.length === 0) return fallback;
+    if (searches.length === 0) return fallback;
     return {
-      queries,
-      includeDomains,
-      excludeDomains: excludeDomains.length > 0 ? excludeDomains : fallback.excludeDomains,
-      country:
-        typeof parsed.country === "string" && parsed.country.trim()
-          ? parsed.country.trim().toUpperCase()
-          : fallback.country,
-      location:
-        typeof parsed.location === "string" && parsed.location.trim() ? parsed.location.trim() : undefined,
+      searches,
       limit:
         typeof parsed.limit === "number" && parsed.limit >= 5 && parsed.limit <= 30
           ? Math.round(parsed.limit)
@@ -1078,36 +1096,33 @@ export async function* streamFindGifts(
     input: { brief },
   };
   const config = await planSearch(brief, interests, budget, ctx, keys.kiloKey);
-  const queries = config.queries;
+  const queries = config.searches.map((s) => s.query);
   if (queries.length === 0) throw new Error("no queries");
   yield {
     type: "tool_result",
     id: "plan-search",
-    output: `Searching ${config.includeDomains.join(", ")} for ${queries.join(" | ")}`,
+    output: `Searching ${config.searches.map((s) => `${s.includeDomains[0]} for ${s.query}`).join(" | ")}`,
     status: "done",
   };
 
-  // 4. Act: search the web (tool) with the planned config. The queries
-  // name specific products for sale, not gift guides ("best gifts"
-  // phrasing returns blog articles, which are useless as gifts).
+  // 4. Act: search the web (tool) with the agent's planned config. The
+  // code only executes the plan — the agent chose the queries, the shop
+  // per query, the country and the location. The queries name specific
+  // products for sale, not gift guides ("best gifts" phrasing returns
+  // blog articles, which are useless as gifts).
   yield {
     type: "tool",
     id: "search-web",
     name: "search_web",
     input: { queries },
   };
-  // One shop per query (cycling through the planned shops): Firecrawl's
-  // includeDomains with 2+ domains returns 0 results, but with a single
-  // domain it works. So query 1 searches amazon.in, query 2 flipkart.com,
-  // query 3 amazon.in again, and so on.
-  const shops = config.includeDomains.length > 0 ? config.includeDomains : ctx.shops.map((s) => s.domain);
   const batches = await Promise.all(
-    queries.map((q, i) =>
-      firecrawlSearch(keys.firecrawlKey as string, q, {
+    config.searches.map((s) =>
+      firecrawlSearch(keys.firecrawlKey as string, s.query, {
         limit: config.limit,
-        country: config.country,
-        location: config.location,
-        includeDomains: [shops[i % shops.length]],
+        country: s.country,
+        location: s.location,
+        includeDomains: s.includeDomains,
       }).catch(() => ({ web: [], images: [] })),
     ),
   );
@@ -1124,11 +1139,12 @@ export async function* streamFindGifts(
   const productCount = allResults.filter((r) => isProductPageUrl(r.url)).length;
   if (productCount < 3) {
     const retryQuery = `${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ");
+    const retryShop = config.searches[0]?.includeDomains[0] ?? ctx.shops[0]?.domain;
     const retry = await firecrawlSearch(keys.firecrawlKey as string, retryQuery, {
       limit: config.limit,
-      country: config.country,
-      location: config.location,
-      includeDomains: [shops[0]],
+      country: config.searches[0]?.country ?? ctx.code,
+      location: config.searches[0]?.location,
+      includeDomains: retryShop ? [retryShop] : undefined,
     }).catch(() => ({ web: [], images: [] as { url: string; imageUrl: string }[] }));
     for (const r of retry.web) {
       if (!seen.has(r.url)) {
