@@ -675,7 +675,6 @@ export function ParcelTreeHero({
                   color: "#F5F5F0",
                   WebkitTextStroke: "1.5px #526B5A",
                   paintOrder: "stroke fill",
-                  textShadow: "0 8px 24px rgb(0 0 0 / .65), 0 2px 8px rgb(0 0 0 / .5), 0 0 5px rgb(0 0 0 / .55)",
                 }}
               >
                 <SlideUpText
