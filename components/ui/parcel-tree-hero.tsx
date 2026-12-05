@@ -660,14 +660,14 @@ export function ParcelTreeHero({
               <h2
                 style={{
                   position: "absolute",
-                  top: "20%",
+                  top: "14%",
                   left: "50%",
                   transform: "translateX(-50%)",
-                  width: "min(1100px, 96vw)",
+                  width: "min(1100px, 98vw)",
                   textAlign: "center",
                   margin: 0,
                   fontFamily: "'Syne', 'Inter', system-ui, sans-serif",
-                  fontSize: `clamp(28px, ${62 * scale}px, 88px)`,
+                  fontSize: `clamp(24px, ${48 * scale}px, 84px)`,
                   lineHeight: 0.98,
                   letterSpacing: "-0.015em",
                   fontWeight: 800,
