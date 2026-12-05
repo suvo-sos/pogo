@@ -317,14 +317,7 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
   const [open, setOpen] = React.useState(false);
   const label = TOOL_LABELS[item.name] ?? item.name;
   return (
-    <div
-      style={{
-        background: "oklch(0.965 0.022 88 / .06)",
-        border: "1px solid oklch(0.965 0.022 88 / .18)",
-        borderRadius: 12,
-        overflow: "hidden",
-      }}
-    >
+    <div style={{ padding: "2px 0" }}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -335,9 +328,9 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
           width: "100%",
           background: "transparent",
           border: "none",
-          padding: "10px 12px",
+          padding: "4px 0",
           color: "oklch(0.965 0.022 88)",
-          fontSize: 14,
+          fontSize: 15,
           cursor: "pointer",
           textAlign: "left",
         }}
@@ -595,7 +588,7 @@ function AgentChat({
   const chips = [
     answers.who ? `For: ${answers.who}` : null,
     answers.age ? `Age: ${answers.age}` : null,
-    answers.gender ? answers.gender : null,
+    answers.gender ? `Gender: ${answers.gender}` : null,
     answers.budget ? `Budget: ${answers.budget}` : null,
     answers.interest ? `Into: ${answers.interest}` : null,
   ].filter(Boolean) as string[];
@@ -614,20 +607,25 @@ function AgentChat({
         flexDirection: "column",
         color: "oklch(0.965 0.022 88)",
         textAlign: "left",
+        padding: "0 4px",
+        boxSizing: "border-box",
       }}
     >
       <style>{`@keyframes pth-spin{to{transform:rotate(360deg)}}@keyframes pth-blink{0%,100%{opacity:1}50%{opacity:0}}`}</style>
       {chips.length > 0 && (
-        <div style={{ flexShrink: 0, display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+        <div style={{ flexShrink: 0, display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
           {chips.map((c) => (
             <span
               key={c}
               style={{
-                background: "oklch(0.965 0.022 88 / .12)",
-                border: "1px solid oklch(0.965 0.022 88 / .25)",
+                background: "#ffb703",
+                color: "#1d2b1a",
                 borderRadius: 999,
-                padding: "6px 12px",
-                fontSize: 12,
+                padding: "8px 16px",
+                fontSize: 14,
+                fontWeight: 700,
+                lineHeight: 1.2,
+                whiteSpace: "nowrap",
               }}
             >
               {c}
@@ -639,35 +637,11 @@ function AgentChat({
         {items.map((item) => {
           if (item.kind === "message") {
             return (
-              <div key={item.id} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-                <span
-                  aria-hidden
-                  style={{
-                    flexShrink: 0,
-                    width: 28,
-                    height: 28,
-                    borderRadius: "50%",
-                    background: "#ffb703",
-                    color: "#14101f",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: 14,
-                    fontWeight: 700,
-                    marginTop: 2,
-                  }}
-                >
-                  ✦
-                </span>
+              <div key={item.id} style={{ padding: "2px 0" }}>
                 <div
                   style={{
-                    background: "oklch(0.965 0.022 88 / .08)",
-                    border: "1px solid oklch(0.965 0.022 88 / .14)",
-                    borderRadius: 16,
-                    borderTopLeftRadius: 4,
-                    padding: "10px 14px",
-                    fontSize: 15,
-                    lineHeight: 1.55,
+                    fontSize: 16,
+                    lineHeight: 1.6,
                     whiteSpace: "pre-wrap",
                     wordBreak: "break-word",
                   }}
