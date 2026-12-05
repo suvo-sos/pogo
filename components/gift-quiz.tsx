@@ -68,11 +68,57 @@ function GiftPhoto({ gift, height = 200 }: { gift: ChatGift; height?: number }) 
 }
 
 function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: number }) {
-  const inner = (
+  const [copied, setCopied] = React.useState(false);
+
+  const shareGift = async () => {
+    playClick();
+    const text = `${gift.name}${gift.price ? ` — ${gift.price}` : ""}`;
+    const url = gift.url ?? "";
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title: gift.name, text, url });
+        return;
+      } catch {
+        // User cancelled, or share failed — fall through to copy.
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url ? `${text}\n${url}` : text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable — nothing to do.
+    }
+  };
+
+  const betterPriceUrl = `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(gift.name)}`;
+  const cardStyle: React.CSSProperties = {
+    display: "block",
+    background: "oklch(0.24 0.05 160)",
+    border: "1px solid oklch(0.42 0.05 160)",
+    borderRadius: 16,
+    overflow: "hidden",
+    textDecoration: "none",
+    color: "oklch(0.965 0.022 88)",
+    textAlign: "left",
+  };
+  const body = (
     <>
-      <GiftPhoto gift={gift} height={photoHeight} />
+      {gift.url ? (
+        <a href={gift.url} target="_blank" rel="noreferrer" style={{ display: "block", textDecoration: "none", color: "inherit" }}>
+          <GiftPhoto gift={gift} height={photoHeight} />
+        </a>
+      ) : (
+        <GiftPhoto gift={gift} height={photoHeight} />
+      )}
       <div style={{ padding: 14 }}>
-        <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
+        {gift.url ? (
+          <a href={gift.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none", color: "inherit" }}>
+            <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
+          </a>
+        ) : (
+          <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
+        )}
         {gift.brand ? (
           <div style={{ marginTop: 5, fontSize: 13, color: "oklch(0.85 0.03 100 / .7)" }}>{gift.brand}</div>
         ) : null}
@@ -84,29 +130,77 @@ function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: n
             {gift.why}
           </p>
         ) : null}
-        {gift.url ? (
-          <div style={{ marginTop: 10, fontSize: 13, color: "#ffb703", fontWeight: 700 }}>View gift ↗</div>
-        ) : null}
+        <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+          {gift.url ? (
+            <a
+              href={gift.url}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => playClick()}
+              style={{
+                flex: 1,
+                background: "#ffb703",
+                color: "#1d2b1a",
+                borderRadius: 999,
+                padding: "11px 10px",
+                fontSize: 14,
+                fontWeight: 700,
+                textAlign: "center",
+                textDecoration: "none",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Buy Now
+            </a>
+          ) : null}
+          <a
+            href={betterPriceUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => playClick()}
+            style={{
+              flex: 1,
+              background: "transparent",
+              color: "oklch(0.965 0.022 88)",
+              border: "1px solid oklch(0.965 0.022 88 / .4)",
+              borderRadius: 999,
+              padding: "11px 10px",
+              fontSize: 14,
+              fontWeight: 700,
+              textAlign: "center",
+              textDecoration: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Better Price
+          </a>
+          <button
+            type="button"
+            onClick={shareGift}
+            aria-label={copied ? "Link copied" : "Share this gift"}
+            title={copied ? "Link copied" : "Share this gift"}
+            style={{
+              flexShrink: 0,
+              width: 42,
+              height: 42,
+              borderRadius: "50%",
+              border: "1px solid oklch(0.965 0.022 88 / .4)",
+              background: copied ? "#ffb703" : "transparent",
+              color: copied ? "#1d2b1a" : "oklch(0.965 0.022 88)",
+              fontSize: 18,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {copied ? "✓" : "↗"}
+          </button>
+        </div>
       </div>
     </>
   );
-  const style: React.CSSProperties = {
-    display: "block",
-    background: "oklch(0.24 0.05 160)",
-    border: "1px solid oklch(0.42 0.05 160)",
-    borderRadius: 16,
-    overflow: "hidden",
-    textDecoration: "none",
-    color: "oklch(0.965 0.022 88)",
-    textAlign: "left",
-  };
-  return gift.url ? (
-    <a href={gift.url} target="_blank" rel="noreferrer" style={style}>
-      {inner}
-    </a>
-  ) : (
-    <div style={style}>{inner}</div>
-  );
+  return <div style={cardStyle}>{body}</div>;
 }
 
 /** After the agent finishes, the chat clears and the gifts show as swipe
