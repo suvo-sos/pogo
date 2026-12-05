@@ -588,9 +588,12 @@ export async function* streamFindGifts(
   // Kilo sometimes invents links. Only keep gifts whose URL is a real
   // Firecrawl search result (exact match, else same site). Anything else
   // is dropped, and unused search results fill the gap, so every card
-  // links to a real product page.
+  // links to a real product page. Titles are deduped too — the same
+  // product listed twice at different prices is one card, not two.
   const resultByUrl = new Map(webResults.map((r) => [normalizeUrl(r.url), r]));
   const usedUrls = new Set<string>();
+  const usedTitles = new Set<string>();
+  const normTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   gifts = pickedList
     .filter((g) => g?.name && g?.url)
     .slice(0, 6)
@@ -602,6 +605,9 @@ export async function* streamFindGifts(
         result = h ? webResults.find((r) => hostOf(r.url) === h) : undefined;
       }
       if (!result) return null;
+      const nt = normTitle(String(g.name));
+      if (usedTitles.has(nt)) return null;
+      usedTitles.add(nt);
       usedUrls.add(normalizeUrl(result.url));
       return {
         id: `fc-${usedUrls.size}`,
@@ -618,7 +624,16 @@ export async function* streamFindGifts(
   for (const r of webResults) {
     if (gifts.length >= 6) break;
     if (usedUrls.has(normalizeUrl(r.url))) continue;
+    const nt = normTitle(r.title);
+    if (usedTitles.has(nt)) continue;
+    usedTitles.add(nt);
     usedUrls.add(normalizeUrl(r.url));
+    // Only use the search description as the "why" when it actually talks
+    // about this product (mentions a word from the title). Otherwise the
+    // description can describe a different product and the card lies.
+    const titleWords = nt.split(" ").filter((w) => w.length > 3).slice(0, 3);
+    const desc = (r.description ?? "").toLowerCase();
+    const descFits = titleWords.length > 0 && titleWords.some((w) => desc.includes(w));
     gifts.push({
       id: `fc-${usedUrls.size}`,
       name: r.title,
@@ -626,7 +641,7 @@ export async function* streamFindGifts(
       price: extractPrice(r.description),
       url: r.url,
       image: photoFor(r.url),
-      why: r.description
+      why: descFits && r.description
         ? r.description.slice(0, 160)
         : `A practical ${interest} pick for ${who} that fits the budget.`,
       source: "firecrawl",
