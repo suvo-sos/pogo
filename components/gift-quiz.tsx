@@ -1573,7 +1573,7 @@ export function GiftQuiz() {
 
       {step.kind === "social" ? (
         <>
-          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
+          <h2 style={{ fontFamily: "'Fraunces', 'Georgia', serif", fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
             Their social media
           </h2>
           <p style={{ margin: "0 0 30px", fontSize: 16, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .75)" }}>
@@ -1596,13 +1596,12 @@ export function GiftQuiz() {
               boxSizing: "border-box",
               background: "#ffffff",
               color: "#1d2b1a",
-              border: "2px solid transparent",
+              border: "1.5px solid oklch(0.965 0.022 88 / .4)",
               borderRadius: 14,
               padding: "14px 18px",
               fontSize: 16,
               fontWeight: 600,
               outline: "none",
-              boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
             }}
             onFocus={(e) => {
               (e.currentTarget as HTMLInputElement).style.borderColor = "#ffb703";
@@ -1632,8 +1631,8 @@ export function GiftQuiz() {
               onClick={() => social.trim() && submitSocial(social.trim())}
               disabled={!social.trim()}
               style={{
-                background: "#ce7f20",
-                border: "none",
+                background: "#E8E5D8",
+                border: "2px solid #ffb703",
                 color: "#1d2b1a",
                 borderRadius: 999,
                 padding: "15px 40px",
@@ -1641,7 +1640,6 @@ export function GiftQuiz() {
                 fontWeight: 700,
                 cursor: social.trim() ? "pointer" : "default",
                 opacity: social.trim() ? 1 : 0.45,
-                boxShadow: "0 4px 18px rgb(0 0 0 / .3)",
               }}
             >
               Continue
