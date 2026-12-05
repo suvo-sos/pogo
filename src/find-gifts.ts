@@ -279,9 +279,13 @@ function isProductPageUrl(u: string): boolean {
   ) {
     return false;
   }
-  // Strict product pattern per major shop.
-  if (host.endsWith("amazon.com")) {
+  // Strict product pattern per major shop (all regional domains).
+  const isAmazon = /(^|\.)amazon\.[a-z]{2,}(\.[a-z]{2})?$/i.test(host);
+  if (isAmazon) {
     return /\/dp\/[A-Z0-9]{10}/i.test(u) || /\/gp\/product\/[A-Z0-9]{10}/i.test(u);
+  }
+  if (host.endsWith("flipkart.com")) {
+    return /\/p\/itm/i.test(u);
   }
   if (host.endsWith("ebay.com")) {
     return /\/itm\//i.test(u);
@@ -302,30 +306,51 @@ function isProductPageUrl(u: string): boolean {
   try {
     const p = new URL(u);
     const path = p.pathname.toLowerCase();
-    if (
-      path.startsWith("/s/") ||
-      path.startsWith("/search") ||
-      path.includes("/collections/") ||
-      path.includes("/collection/") ||
-      path.includes("/browse/") ||
-      path.includes("/c/kp/") ||
-      path.includes("/category") ||
-      path.includes("/categories/") ||
-      path.includes("/market/") ||
-      path.includes("/blog") ||
-      path.includes("/article") ||
-      path.includes("/news/") ||
-      path.includes("/guide") ||
-      path.includes("/list/") ||
-      path.includes("/groups/") ||
-      path.includes("/posts/")
-    ) {
+    if (isListingPath(path)) {
       return false;
     }
     const clean = p.pathname.replace(/\/+$/, "");
     return clean !== "" && clean !== "/";
   } catch {
     return false;
+  }
+}
+
+/** True for a search / category / listing / filters page — never a product. */
+function isListingPath(path: string): boolean {
+  return (
+    path === "/s" ||
+    path.startsWith("/s/") ||
+    path.startsWith("/search") ||
+    path.startsWith("/q/") ||
+    path.startsWith("/products/") ||
+    path === "/products" ||
+    path.includes("/collections/") ||
+    path.includes("/collection/") ||
+    path.includes("/browse/") ||
+    path.includes("/c/kp/") ||
+    path.includes("/category") ||
+    path.includes("/categories/") ||
+    path.includes("/market/") ||
+    path.includes("/filters") ||
+    path.includes("/blog") ||
+    path.includes("/article") ||
+    path.includes("/news/") ||
+    path.includes("/guide") ||
+    path.includes("/list/") ||
+    path.includes("/groups/") ||
+    path.includes("/posts/")
+  );
+}
+
+/** True for a result that is not a real product page at all (article or
+ *  search/category/listing page). Used for the fallback chain. */
+function isBadResult(u: string): boolean {
+  if (isArticleUrl(u)) return true;
+  try {
+    return isListingPath(new URL(u).pathname.toLowerCase());
+  } catch {
+    return true;
   }
 }
 
@@ -534,14 +559,16 @@ export async function* streamFindGifts(
   // collections. Only product pages go to the picker, so Kilo can pick
   // 6 real products without being told to avoid the very links it sees.
   // Fall back to looser lists only if the strict filter leaves too few.
-  const productResults = allResults.filter((r) => isProductPageUrl(r.url));
-  const articleFiltered = allResults.filter((r) => !isArticleUrl(r.url));
+  // Also drop results whose title is just a URL (a search-engine stub).
+  const titled = allResults.filter((r) => !/^https?:\/\//i.test(r.title.trim()));
+  const productResults = titled.filter((r) => isProductPageUrl(r.url));
+  const cleanResults = titled.filter((r) => !isBadResult(r.url));
   const webResults = (
     productResults.length >= 3
       ? productResults
-      : articleFiltered.length >= 3
-        ? articleFiltered
-        : allResults
+      : cleanResults.length >= 3
+        ? cleanResults
+        : titled
   ).slice(0, 6);
   const imageByUrl = new Map<string, string>();
   const imagesByHost = new Map<string, string>();
