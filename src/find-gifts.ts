@@ -456,10 +456,24 @@ function convertBudget(usd: number, currency: string): number {
   const rate: Record<string, number> = { INR: 85, GBP: 0.8, EUR: 0.9, CAD: 1.35, AUD: 1.5, JPY: 150, BRL: 5.5, MXN: 17, AED: 3.7, SGD: 1.35 };
   return usd * (rate[currency] ?? 1);
 }
+/** Extract a price from page text. Takes the LOWEST amount in the text:
+ *  on a product page the selling price is lower than the M.R.P. (which is
+ *  usually listed first and higher), so taking the first amount picks the
+ *  inflated M.R.P. instead of what the user actually pays. */
 function extractPrice(text: string | undefined): string | undefined {
   if (!text) return undefined;
-  const m = text.match(/(₹|\$|£|€|¥|R\$)\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/);
-  return m ? `${m[1]}${m[2]}` : undefined;
+  const amounts: { value: number; text: string }[] = [];
+  const re = /(₹|\$|£|€|¥|R\$)\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const value = Number(m[2].replace(/,/g, ""));
+    if (Number.isFinite(value) && value > 0) {
+      amounts.push({ value, text: `${m[1]}${m[2]}` });
+    }
+  }
+  if (amounts.length === 0) return undefined;
+  const lowest = amounts.reduce((a, b) => (a.value <= b.value ? a : b));
+  return lowest.text;
 }
 
 /** Strip a leading "Why this suits:" style label Kilo sometimes adds. */
@@ -1750,24 +1764,27 @@ export async function* streamFindGifts(
   );
   gifts = enriched;
   // Respect the budget: drop gifts priced above it. A gift with no price
-  // found stays (no price to judge by). If that leaves too few, keep the
-  // cheapest ones so the user still gets gifts.
+  // found stays (no price to judge by). Fill back only with gifts that
+  // are close to the budget (within 1.5x) — a gift 4-5x over budget is
+  // not a "close" miss, and showing it breaks the budget promise. If
+  // that still leaves fewer than 2 cards, add the cheapest over-budget
+  // ones so the user still gets something, but only as a last resort.
   const max = budgetMax(budget, ctx);
   if (max !== null) {
-    const inBudget = gifts.filter((g) => {
-      const p = priceNumber(g.price);
-      return p === null || p <= max;
+    const priceOf = (g: FoundGift) => priceNumber(g.price);
+    const sorted = [...gifts].sort((a, b) => (priceOf(a) ?? Infinity) - (priceOf(b) ?? Infinity));
+    const inBudget = sorted.filter((g) => priceOf(g) === null || (priceOf(g) as number) <= max);
+    const near = sorted.filter((g) => {
+      const p = priceOf(g);
+      return p !== null && p > max && p <= max * 1.5;
     });
-    if (inBudget.length >= 3) {
-      gifts = inBudget;
-    } else if (inBudget.length > 0) {
-      const over = gifts
-        .filter((g) => {
-          const p = priceNumber(g.price);
-          return p !== null && p > max;
-        })
-        .sort((a, b) => (priceNumber(a.price) ?? 0) - (priceNumber(b.price) ?? 0));
-      gifts = [...inBudget, ...over].slice(0, 5);
+    const far = sorted.filter((g) => {
+      const p = priceOf(g);
+      return p !== null && p > max * 1.5;
+    });
+    gifts = [...inBudget, ...near].slice(0, 5);
+    if (gifts.length < 2) {
+      gifts = [...gifts, ...far].slice(0, 2);
     }
   }
   // Mark the top 3: gifts that match the agent's top 3 product ideas
