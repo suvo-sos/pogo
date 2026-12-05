@@ -191,7 +191,7 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
             pointerEvents: "auto",
           }}
         >
-          <GiftQuiz parcels={PARCELS} />
+          <GiftQuiz />
         </div>
       ) : null}
     </div>

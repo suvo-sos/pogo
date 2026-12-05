@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import type { Parcel } from "@/components/ui/parcel-tree-hero";
 import { playClick } from "@/lib/sound";
 
 const QUESTIONS = [
@@ -32,60 +31,6 @@ const QUESTIONS = [
   },
 ] as const;
 
-const INTEREST_KEYWORDS: Record<string, string[]> = {
-  Tech: ["headphone", "wireless", "tech", "gadget", "speaker", "charger", "studio"],
-  Style: ["scarf", "silk", "leather", "style", "wallet", "card"],
-  Home: ["candle", "home", "decor", "amber", "cedar"],
-  "Food & Drink": ["truffle", "chocolate", "brew", "coffee", "food", "tea", "cocoa", "caramel"],
-  "Self-care": ["perfume", "candle", "spa", "care", "bath", "scent", "vanilla", "musk"],
-  Books: ["book"],
-  Fitness: ["fitness", "sport"],
-  "Music & Art": ["music", "headphone", "art", "studio"],
-};
-
-function priceOf(parcel: Parcel): number {
-  const n = parseFloat((parcel.price ?? "").replace(/[^0-9.]/g, ""));
-  return Number.isFinite(n) ? n : 0;
-}
-
-function inBudget(price: number, budget: string): boolean {
-  if (budget === "Under $25") return price < 25;
-  if (budget === "$25–$50") return price >= 25 && price <= 50;
-  if (budget === "$50–$100") return price > 50 && price <= 100;
-  if (budget === "$100–$250") return price > 100 && price <= 250;
-  if (budget === "$250+") return price > 250;
-  return true;
-}
-
-function matchGifts(parcels: Parcel[], answers: Record<string, string | null>): Parcel[] {
-  let list = parcels.slice();
-  const budget = answers.budget;
-  if (budget) {
-    const byBudget = list.filter((p) => inBudget(priceOf(p), budget));
-    if (byBudget.length > 0) list = byBudget;
-  }
-  const interest = answers.interest;
-  if (interest) {
-    const keywords = INTEREST_KEYWORDS[interest] ?? [];
-    const scored = list
-      .map((p) => {
-        const hay = `${p.name} ${p.description ?? ""} ${p.brand ?? ""}`.toLowerCase();
-        const score = keywords.reduce((s, k) => (hay.includes(k) ? s + 1 : s), 0);
-        return { p, score };
-      })
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map((x) => x.p);
-    if (scored.length > 0) {
-      // Top up with the rest of the list so the fallback still shows
-      // up to 6 gifts instead of a single match.
-      const rest = list.filter((p) => !scored.includes(p));
-      list = [...scored, ...rest];
-    }
-  }
-  return list.slice(0, 6);
-}
-
 const SERIF = "'Instrument Serif', Georgia, 'Times New Roman', serif";
 
 type ChatGift = {
@@ -96,7 +41,7 @@ type ChatGift = {
   url?: string;
   image?: string;
   why?: string;
-  source: "firecrawl" | "ai" | "demo";
+  source: "firecrawl";
 };
 
 type ChatItem =
@@ -114,7 +59,6 @@ type ChatItem =
 const TOOL_LABELS: Record<string, string> = {
   search_web: "Searching the web",
   pick_gifts: "Picking the best gifts",
-  suggest_gifts: "Suggesting gifts",
 };
 
 function GiftPhoto({ gift }: { gift: ChatGift }) {
@@ -305,23 +249,19 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
 /** The agent chat: after the quiz is submitted, the Gift Agent works in
  *  the open. Its messages stream in, its tool calls show live, and each
  *  gift arrives as a card with a photo, a title and why it suits the
- *  person. Falls back to demo gifts when the live search is unavailable. */
+ *  person. It only shows real gifts found live on the web via Firecrawl —
+ *  no invented suggestions, no demo fallback. */
 function AgentChat({
   answers,
-  parcels,
   onRestart,
 }: {
   answers: Record<string, string | null>;
-  parcels: Parcel[];
   onRestart: () => void;
 }) {
   const [items, setItems] = React.useState<ChatItem[]>([]);
   const [done, setDone] = React.useState(false);
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const msgId = React.useRef(0);
-  const sawGift = React.useRef(false);
-
-  const demoGifts = React.useMemo(() => matchGifts(parcels, answers), [parcels, answers]);
 
   React.useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -329,23 +269,6 @@ function AgentChat({
 
   React.useEffect(() => {
     let cancelled = false;
-
-    const addDemoFallback = () => {
-      setItems((prev) => {
-        if (sawGift.current) return prev;
-        const demo: ChatItem[] = demoGifts.map((p) => ({
-          kind: "gift",
-          gift: {
-            id: `demo-${p.id}`,
-            name: p.name,
-            brand: p.brand,
-            price: p.price,
-            source: "demo" as const,
-          },
-        }));
-        return [...prev, ...demo];
-      });
-    };
 
     const applyEvent = (ev: string, payload: Record<string, unknown>) => {
       setItems((prev) => {
@@ -389,7 +312,6 @@ function AgentChat({
           case "gift": {
             const g = (payload?.gift ?? {}) as Record<string, unknown>;
             if (!g?.name) return prev;
-            sawGift.current = true;
             return [
               ...prev,
               {
@@ -402,7 +324,7 @@ function AgentChat({
                   url: g.url ? String(g.url) : undefined,
                   image: g.image ? String(g.image) : undefined,
                   why: g.why ? String(g.why) : undefined,
-                  source: g.source === "firecrawl" ? ("firecrawl" as const) : ("ai" as const),
+                  source: "firecrawl" as const,
                 },
               },
             ];
@@ -453,12 +375,11 @@ function AgentChat({
         }
       } catch {
         if (!cancelled) {
-          applyEvent("message", { text: "The live search didn't come through, so here are picks from the gift tree instead." });
+          applyEvent("message", { text: "The live search didn't work. Please try again." });
           applyEvent("message_done", {});
         }
       } finally {
         if (!cancelled) {
-          addDemoFallback();
           setDone(true);
           playClick();
         }
@@ -585,7 +506,7 @@ function AgentChat({
   );
 }
 
-export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
+export function GiftQuiz() {
   const [step, setStep] = React.useState(0);
   const [answers, setAnswers] = React.useState<Record<string, string | null>>({});
   const [phase, setPhase] = React.useState<"quiz" | "working">("quiz");
@@ -610,7 +531,7 @@ export function GiftQuiz({ parcels }: { parcels: Parcel[] }) {
   };
 
   if (phase === "working") {
-    return <AgentChat answers={answers} parcels={parcels} onRestart={restart} />;
+    return <AgentChat answers={answers} onRestart={restart} />;
   }
 
   const q = QUESTIONS[step];

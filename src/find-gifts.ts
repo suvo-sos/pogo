@@ -28,7 +28,7 @@ export type FoundGift = {
   url: string;
   image?: string;
   why?: string;
-  source: "firecrawl" | "ai";
+  source: "firecrawl";
 };
 
 export type AgentEvent =
@@ -210,6 +210,19 @@ export async function* streamFindGifts(
   const vibe = answers.vibe ?? "any vibe";
   const brief = `Gift for ${who}. Budget: ${budget}. They are into: ${interest}. Occasion: ${occasion}. Vibe: ${vibe}.`;
 
+  // The agent only finds real gifts through Firecrawl web search. Without
+  // the Firecrawl key it cannot search, so it says so plainly instead of
+  // inventing suggestions from knowledge.
+  if (!keys.firecrawlKey) {
+    yield {
+      type: "message",
+      text: "I need the Firecrawl key to search the web for real gifts. Once it is added, I will find live products with photos and direct links.",
+    };
+    yield { type: "message_done" };
+    yield { type: "done" };
+    return;
+  }
+
   // 1. Think: stream the agent's opening plan.
   try {
     for await (const chunk of kiloStream(
@@ -227,127 +240,87 @@ export async function* streamFindGifts(
 
   let gifts: FoundGift[] = [];
 
-  if (keys.firecrawlKey) {
-    // 2. Act: search the web (tool). Kilo writes the queries, Firecrawl runs them.
-    const qText = await kiloChat(
-      keys.kiloKey,
-      "You write short web search queries for finding real gift products to buy online. Reply with JSON only.",
-      `Based on this gift brief, write 3 different web search queries that will find real products to buy online. Each query should name a product type and include the budget when it helps. Reply with JSON only: {"queries": ["...", "...", "..."]}\n\nBrief: ${brief}`,
-    );
-    const parsed = parseJsonBlock(qText) as { queries?: unknown };
-    const queries = (Array.isArray(parsed.queries) ? parsed.queries : [])
-      .map((q) => String(q ?? "").trim())
-      .filter(Boolean)
-      .slice(0, 3);
-    if (queries.length === 0) throw new Error("no queries");
+  // 2. Act: search the web (tool). Kilo writes the queries, Firecrawl runs them.
+  const qText = await kiloChat(
+    keys.kiloKey,
+    "You write short web search queries for finding real gift products to buy online. Reply with JSON only.",
+    `Based on this gift brief, write 3 different web search queries that will find real products to buy online. Each query should name a product type and include the budget when it helps. Reply with JSON only: {"queries": ["...", "...", "..."]}\n\nBrief: ${brief}`,
+  );
+  const parsed = parseJsonBlock(qText) as { queries?: unknown };
+  const queries = (Array.isArray(parsed.queries) ? parsed.queries : [])
+    .map((q) => String(q ?? "").trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  if (queries.length === 0) throw new Error("no queries");
 
-    yield {
-      type: "tool",
-      id: "search-web",
-      name: "search_web",
-      input: { queries },
-    };
-    const batches = await Promise.all(
-      queries.map((q) => firecrawlSearch(keys.firecrawlKey as string, q, 5).catch(() => ({ web: [], images: [] }))),
-    );
-    const seen = new Set<string>();
-    const webResults = batches
-      .flatMap((b) => b.web)
-      .filter((r) => {
-        if (seen.has(r.url)) return false;
-        seen.add(r.url);
-        return true;
-      })
-      .slice(0, 10);
-    const imageByUrl = new Map<string, string>();
-    for (const b of batches) {
-      for (const img of b.images) imageByUrl.set(normalizeUrl(img.url), img.imageUrl);
-    }
-    yield {
-      type: "tool_result",
-      id: "search-web",
-      output: `Found ${webResults.length} results across ${queries.length} searches.`,
-      status: webResults.length > 0 ? "done" : "error",
-    };
-    if (webResults.length === 0) throw new Error("no search results");
-
-    // 3. Act: pick the best gifts (tool). Kilo ranks and writes why each fits.
-    yield {
-      type: "tool",
-      id: "pick-gifts",
-      name: "pick_gifts",
-      input: { candidates: webResults.length },
-    };
-    const cands = webResults
-      .map((r, i) => `${i + 1}. ${r.title} — ${r.url}${r.description ? ` — ${r.description}` : ""}`)
-      .join("\n");
-    const gText = await kiloChat(
-      keys.kiloKey,
-      "You pick the best real gifts from web search results. Reply with JSON only.",
-      `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Prefer real product pages (shops, Amazon, brand stores) over articles. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL, and a 1-2 sentence "why" explaining why this gift suits this person. Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
-    );
-    const picked = parseJsonBlock(gText) as {
-      gifts?: { name?: string; brand?: string; price?: string | null; url?: string; why?: string }[];
-    };
-    gifts = (Array.isArray(picked.gifts) ? picked.gifts : [])
-      .filter((g) => g?.name && g?.url)
-      .slice(0, 6)
-      .map((g, i) => ({
-        id: `fc-${i}`,
-        name: String(g.name),
-        brand: g.brand ? String(g.brand) : undefined,
-        price: g.price ? String(g.price) : undefined,
-        url: String(g.url),
-        image: imageByUrl.get(normalizeUrl(String(g.url))),
-        why: g.why ? String(g.why) : undefined,
-        source: "firecrawl" as const,
-      }));
-    yield {
-      type: "tool_result",
-      id: "pick-gifts",
-      output: gifts.length > 0 ? `Picked ${gifts.length} gifts that fit.` : "No gifts fit the brief.",
-      status: gifts.length > 0 ? "done" : "error",
-    };
-    if (gifts.length === 0) throw new Error("no gifts picked");
-  } else {
-    // No Firecrawl key: suggest real products from knowledge (tool).
-    yield {
-      type: "tool",
-      id: "suggest-gifts",
-      name: "suggest_gifts",
-      input: { brief },
-    };
-    const gText = await kiloChat(
-      keys.kiloKey,
-      "You suggest real, specific gift products people can buy online. Reply with JSON only.",
-      `Gift brief: ${brief}\n\nSuggest 6 specific real products (with brand and product name) that fit this brief and budget. For each give name, brand, an approximate price (like "$25"), and a 1-2 sentence "why" explaining why this gift suits this person. Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "why": "..."}]}`,
-    );
-    const suggested = parseJsonBlock(gText) as {
-      gifts?: { name?: string; brand?: string; price?: string; why?: string }[];
-    };
-    gifts = (Array.isArray(suggested.gifts) ? suggested.gifts : [])
-      .filter((g) => g?.name)
-      .slice(0, 6)
-      .map((g, i) => ({
-        id: `ai-${i}`,
-        name: String(g.name),
-        brand: g.brand ? String(g.brand) : undefined,
-        price: g.price ? String(g.price) : undefined,
-        url: `https://www.amazon.com/s?k=${encodeURIComponent(`${g.brand ?? ""} ${g.name}`.trim())}`,
-        why: g.why ? String(g.why) : undefined,
-        source: "ai" as const,
-      }));
-    yield {
-      type: "tool_result",
-      id: "suggest-gifts",
-      output:
-        gifts.length > 0
-          ? `Suggested ${gifts.length} products (from knowledge — add a Firecrawl key for live web results).`
-          : "No suggestions.",
-      status: gifts.length > 0 ? "done" : "error",
-    };
-    if (gifts.length === 0) throw new Error("no gifts suggested");
+  yield {
+    type: "tool",
+    id: "search-web",
+    name: "search_web",
+    input: { queries },
+  };
+  const batches = await Promise.all(
+    queries.map((q) => firecrawlSearch(keys.firecrawlKey as string, q, 5).catch(() => ({ web: [], images: [] }))),
+  );
+  const seen = new Set<string>();
+  const webResults = batches
+    .flatMap((b) => b.web)
+    .filter((r) => {
+      if (seen.has(r.url)) return false;
+      seen.add(r.url);
+      return true;
+    })
+    .slice(0, 10);
+  const imageByUrl = new Map<string, string>();
+  for (const b of batches) {
+    for (const img of b.images) imageByUrl.set(normalizeUrl(img.url), img.imageUrl);
   }
+  yield {
+    type: "tool_result",
+    id: "search-web",
+    output: `Found ${webResults.length} results across ${queries.length} searches.`,
+    status: webResults.length > 0 ? "done" : "error",
+  };
+  if (webResults.length === 0) throw new Error("no search results");
+
+  // 3. Act: pick the best gifts (tool). Kilo ranks and writes why each fits.
+  yield {
+    type: "tool",
+    id: "pick-gifts",
+    name: "pick_gifts",
+    input: { candidates: webResults.length },
+  };
+  const cands = webResults
+    .map((r, i) => `${i + 1}. ${r.title} — ${r.url}${r.description ? ` — ${r.description}` : ""}`)
+    .join("\n");
+  const gText = await kiloChat(
+    keys.kiloKey,
+    "You pick the best real gifts from web search results. Reply with JSON only.",
+    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Prefer real product pages (shops, Amazon, brand stores) over articles. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL, and a 1-2 sentence "why" explaining why this gift suits this person. Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
+  );
+  const picked = parseJsonBlock(gText) as {
+    gifts?: { name?: string; brand?: string; price?: string | null; url?: string; why?: string }[];
+  };
+  gifts = (Array.isArray(picked.gifts) ? picked.gifts : [])
+    .filter((g) => g?.name && g?.url)
+    .slice(0, 6)
+    .map((g, i) => ({
+      id: `fc-${i}`,
+      name: String(g.name),
+      brand: g.brand ? String(g.brand) : undefined,
+      price: g.price ? String(g.price) : undefined,
+      url: String(g.url),
+      image: imageByUrl.get(normalizeUrl(String(g.url))),
+      why: g.why ? String(g.why) : undefined,
+      source: "firecrawl" as const,
+    }));
+  yield {
+    type: "tool_result",
+    id: "pick-gifts",
+    output: gifts.length > 0 ? `Picked ${gifts.length} gifts that fit.` : "No gifts fit the brief.",
+    status: gifts.length > 0 ? "done" : "error",
+  };
+  if (gifts.length === 0) throw new Error("no gifts picked");
 
   // 4. Answer: stream each gift as a card, then a closing message.
   for (const gift of gifts) {
