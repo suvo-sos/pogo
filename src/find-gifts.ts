@@ -32,26 +32,27 @@ export type GiftAnswers = {
 };
 
 /** Where the user shops: currency + the shops that serve their country.
- *  The agent searches for products sold there, priced in that currency. */
-const COUNTRY_CONFIG: Record<string, { currency: string; symbol: string; shops: string }> = {
-  IN: { currency: "INR", symbol: "₹", shops: "Amazon.in, Flipkart" },
-  US: { currency: "USD", symbol: "$", shops: "Amazon.com, Walmart, Best Buy, Target" },
-  GB: { currency: "GBP", symbol: "£", shops: "Amazon.co.uk, Argos, Currys" },
-  CA: { currency: "CAD", symbol: "$", shops: "Amazon.ca, Walmart.ca, Best Buy Canada" },
-  AU: { currency: "AUD", symbol: "$", shops: "Amazon.com.au, JB Hi-Fi, Kmart" },
-  DE: { currency: "EUR", symbol: "€", shops: "Amazon.de, MediaMarkt, Otto" },
-  FR: { currency: "EUR", symbol: "€", shops: "Amazon.fr, Fnac, Boulanger" },
-  IT: { currency: "EUR", symbol: "€", shops: "Amazon.it, MediaWorld, Unieuro" },
-  ES: { currency: "EUR", symbol: "€", shops: "Amazon.es, MediaMarkt, El Corte Inglés" },
-  NL: { currency: "EUR", symbol: "€", shops: "Amazon.nl, Bol.com, Coolblue" },
-  JP: { currency: "JPY", symbol: "¥", shops: "Amazon.co.jp, Rakuten, Yodobashi" },
-  BR: { currency: "BRL", symbol: "R$", shops: "Amazon.com.br, Mercado Livre, Magazine Luiza" },
-  MX: { currency: "MXN", symbol: "$", shops: "Amazon.com.mx, Mercado Libre, Liverpool" },
-  AE: { currency: "AED", symbol: "د.إ", shops: "Amazon.ae, Noon" },
-  SG: { currency: "SGD", symbol: "$", shops: "Amazon.sg, Lazada, Shopee" },
+ *  Each shop has its product-URL keyword (`inurl`) so the search itself
+ *  is constrained to that shop's product pages, not its search pages. */
+const COUNTRY_CONFIG: Record<string, { currency: string; symbol: string; shops: { domain: string; inurl?: string }[] }> = {
+  IN: { currency: "INR", symbol: "₹", shops: [{ domain: "amazon.in", inurl: "dp" }, { domain: "flipkart.com", inurl: "itm" }] },
+  US: { currency: "USD", symbol: "$", shops: [{ domain: "amazon.com", inurl: "dp" }, { domain: "walmart.com", inurl: "ip" }, { domain: "bestbuy.com" }, { domain: "target.com" }] },
+  GB: { currency: "GBP", symbol: "£", shops: [{ domain: "amazon.co.uk", inurl: "dp" }, { domain: "argos.co.uk" }, { domain: "currys.co.uk" }] },
+  CA: { currency: "CAD", symbol: "$", shops: [{ domain: "amazon.ca", inurl: "dp" }, { domain: "walmart.ca", inurl: "ip" }, { domain: "bestbuy.ca" }] },
+  AU: { currency: "AUD", symbol: "$", shops: [{ domain: "amazon.com.au", inurl: "dp" }, { domain: "jbhifi.com.au" }, { domain: "kmart.com.au" }] },
+  DE: { currency: "EUR", symbol: "€", shops: [{ domain: "amazon.de", inurl: "dp" }, { domain: "mediamarkt.de" }, { domain: "otto.de" }] },
+  FR: { currency: "EUR", symbol: "€", shops: [{ domain: "amazon.fr", inurl: "dp" }, { domain: "fnac.com" }, { domain: "boulanger.com" }] },
+  IT: { currency: "EUR", symbol: "€", shops: [{ domain: "amazon.it", inurl: "dp" }, { domain: "mediaworld.it" }, { domain: "unieuro.it" }] },
+  ES: { currency: "EUR", symbol: "€", shops: [{ domain: "amazon.es", inurl: "dp" }, { domain: "mediamarkt.es" }, { domain: "elcorteingles.es" }] },
+  NL: { currency: "EUR", symbol: "€", shops: [{ domain: "amazon.nl", inurl: "dp" }, { domain: "bol.com" }, { domain: "coolblue.nl" }] },
+  JP: { currency: "JPY", symbol: "¥", shops: [{ domain: "amazon.co.jp", inurl: "dp" }, { domain: "rakuten.co.jp" }, { domain: "yodobashi.com" }] },
+  BR: { currency: "BRL", symbol: "R$", shops: [{ domain: "amazon.com.br", inurl: "dp" }, { domain: "mercadolivre.com.br" }, { domain: "magazineluiza.com.br" }] },
+  MX: { currency: "MXN", symbol: "$", shops: [{ domain: "amazon.com.mx", inurl: "dp" }, { domain: "mercadolibre.com.mx" }, { domain: "liverpool.com.mx" }] },
+  AE: { currency: "AED", symbol: "د.إ", shops: [{ domain: "amazon.ae", inurl: "dp" }, { domain: "noon.com" }] },
+  SG: { currency: "SGD", symbol: "$", shops: [{ domain: "amazon.sg", inurl: "dp" }, { domain: "lazada.sg" }, { domain: "shopee.sg" }] },
 };
 
-function countryContext(answers: GiftAnswers): { code: string; currency: string; symbol: string; shops: string } {
+function countryContext(answers: GiftAnswers): { code: string; currency: string; symbol: string; shops: { domain: string; inurl?: string }[] } {
   const code = String(answers.country ?? "").trim().toUpperCase();
   const cfg = COUNTRY_CONFIG[code];
   if (cfg) return { code, ...cfg };
@@ -59,7 +60,12 @@ function countryContext(answers: GiftAnswers): { code: string; currency: string;
   const localeRegion = String(answers.locale ?? "").split("-")[1]?.toUpperCase() ?? "";
   const localeCfg = COUNTRY_CONFIG[localeRegion];
   if (localeCfg) return { code: localeRegion, ...localeCfg };
-  return { code: code || "US", currency: "USD", symbol: "$", shops: "Amazon.com, Walmart, Best Buy" };
+  return { code: code || "US", currency: "USD", symbol: "$", shops: COUNTRY_CONFIG.US.shops };
+}
+
+/** Shop domain list as a display string, e.g. "Amazon.in, Flipkart". */
+function shopNames(shops: { domain: string }[]): string {
+  return shops.map((s) => s.domain).join(", ");
 }
 
 /** Product types per interest, used to build search queries without an AI
@@ -92,36 +98,41 @@ function budgetPhrase(budget: string, ctx: { currency: string; symbol: string })
 }
 
 /** 3 search queries built from the answers — no AI call, so the search
- *  starts immediately and cannot fail on a model error. Each query names
- *  the shop too, so the results lean toward that shop's product pages
- *  instead of Q&A and list articles. */
+ *  starts immediately and cannot fail on a model error. Each query is
+ *  constrained to ONE shop's product pages with Firecrawl's own query
+ *  operators: `site:` pins the shop, `inurl:` pins the product-URL
+ *  pattern (dp = Amazon /dp/, itm = Flipkart /p/itm). A plain "buy"
+ *  query searches the whole web and returns shop search pages; the
+ *  operators make the search engine return product pages instead. */
 function buildQueries(
   interests: string[],
   budget: string,
-  ctx: { currency: string; symbol: string; code: string; shops: string },
+  ctx: { currency: string; symbol: string; code: string; shops: { domain: string; inurl?: string }[] },
 ): string[] {
   const bp = budgetPhrase(budget, ctx);
-  const shops = ctx.shops.split(",").map((s) => s.trim()).filter(Boolean);
-  const shop1 = shops[0] ?? "";
-  const shop2 = shops[1] ?? shop1;
-  const shopHints = [shop1, shop2, shop1];
+  const shops = ctx.shops.length > 0 ? ctx.shops : COUNTRY_CONFIG.US.shops;
+  const terms: string[] = [];
   if (interests.length > 0) {
     // One query per interest: the interest word itself, or its mapped
     // product types when it matches a known category.
-    const terms: string[] = [];
     for (const interest of interests) {
       const mapped = INTEREST_PRODUCTS[interest] ?? INTEREST_PRODUCTS[titleCase(interest)];
       if (mapped) terms.push(mapped[0]);
       else terms.push(interest.toLowerCase());
     }
-    return terms.slice(0, 3).map((p, i) => `${p} ${bp} ${shopHints[i] ?? ""} buy`.trim().replace(/\s+/g, " "));
+  } else {
+    // No social profile and no interests: search for specific popular gift
+    // products, NOT generic "best gifts" phrasing — that returns list
+    // articles and shop search pages, not product pages. Specific product
+    // queries are what make the results real products.
+    terms.push("wireless earbuds", "scented candle", "leather wallet");
   }
-  // No social profile and no interests: search for specific popular gift
-  // products, NOT generic "best gifts" phrasing — that returns list
-  // articles and shop search pages, not product pages. Specific product
-  // queries are what make the results real products.
-  const DEFAULT_PRODUCTS = ["wireless earbuds", "scented candle", "leather wallet"];
-  return DEFAULT_PRODUCTS.map((p, i) => `${p} ${bp} ${shopHints[i] ?? ""} buy`.trim().replace(/\s+/g, " "));
+  return terms.slice(0, 3).map((p, i) => {
+    const shop = shops[i % shops.length];
+    const site = `site:${shop.domain}`;
+    const inurl = shop.inurl ? ` inurl:${shop.inurl}` : "";
+    return `${site}${inurl} ${p} ${bp} buy`.trim().replace(/\s+/g, " ");
+  });
 }
 
 function titleCase(s: string): string {
@@ -383,9 +394,11 @@ function isListingPath(path: string): boolean {
   // Amazon /gp/ pages are lists (most-gifted, bestsellers) EXCEPT
   // /gp/product/ which is a real product page.
   if (path.startsWith("/gp/") && !path.startsWith("/gp/product/")) return true;
+  // Amazon search URLs come in two shapes: "/s?k=..." AND "/<slug>/s?k=..."
+  // (e.g. /earbuds-under-2100/s?k=...). The slug form does not start with
+  // /s, so it must also be caught by ending in /s or containing /s/.
+  if (path === "/s" || path.endsWith("/s") || path.includes("/s/")) return true;
   return (
-    path === "/s" ||
-    path.startsWith("/s/") ||
     path.startsWith("/search") ||
     path.startsWith("/q/") ||
     path.startsWith("/products/") ||
@@ -461,20 +474,38 @@ function isBadResult(u: string): boolean {
 
 type WebResult = { title: string; url: string; description?: string };
 
+/** Firecrawl v2 search with the settings that make it return product
+ *  pages instead of junk. From the Firecrawl docs
+ *  (docs.firecrawl.dev/api-reference/endpoint/search):
+ *  - `country`: ISO code geo-targets the results (IN -> Indian shops).
+ *  - `includeDomains`: the search ONLY returns results from these
+ *    domains — no Quora, YouTube, blogs or random shops ever come back.
+ *  - `ignoreInvalidURLs`: drops URLs Firecrawl cannot scrape (dead or
+ *    junk links) instead of returning them.
+ *  - `sources`: web + images, so each result can carry a product photo.
+ *  The query itself carries `site:` / `inurl:` operators (built in
+ *  buildQueries) that pin the shop and its product-URL pattern. */
 async function firecrawlSearch(
   key: string,
   query: string,
-  limit = 5,
+  opts: { limit?: number; country?: string; includeDomains?: string[] } = {},
 ): Promise<{ web: WebResult[]; images: { url: string; imageUrl: string }[] }> {
+  const body: Record<string, unknown> = {
+    query,
+    limit: opts.limit ?? 5,
+    sources: [{ type: "web" }, { type: "images" }],
+    ignoreInvalidURLs: true,
+    timeout: 30000,
+  };
+  if (opts.country) body.country = opts.country;
+  if (opts.includeDomains && opts.includeDomains.length > 0) {
+    body.includeDomains = opts.includeDomains;
+  }
   const res = await fetch(FIRECRAWL_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      query,
-      limit,
-      sources: [{ type: "web" }, { type: "images" }],
-    }),
-    signal: AbortSignal.timeout(30000),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(35000),
   });
   if (!res.ok) throw new Error(`Firecrawl ${res.status}`);
   const data = (await res.json()) as {
@@ -628,7 +659,7 @@ async function readSocialProfile(social: string, firecrawlKey: string): Promise<
   }
   // Fallback: search the web for the handle's public profile info.
   try {
-    const results = await firecrawlSearch(firecrawlKey, `"${social}" instagram profile`, 5);
+    const results = await firecrawlSearch(firecrawlKey, `"${social}" instagram profile`, { limit: 5 });
     const snippets = results.web
       .map((r) => `${r.title} — ${r.description ?? ""}`)
       .join("\n")
@@ -687,7 +718,7 @@ export async function* streamFindGifts(
   // The shopper's country (from the browser/IP) decides the currency and
   // which shops the agent searches, so prices and links are local to them.
   const ctx = countryContext(answers);
-  const place = `The shopper is in ${ctx.code}. Search for products sold there on ${ctx.shops}, priced in ${ctx.currency} (${ctx.symbol}).`;
+  const place = `The shopper is in ${ctx.code}. Search for products sold there on ${shopNames(ctx.shops)}, priced in ${ctx.currency} (${ctx.symbol}).`;
 
   // The agent only finds real gifts through Firecrawl web search. Without
   // the Firecrawl key it cannot search, so it says so plainly instead of
@@ -774,7 +805,13 @@ export async function* streamFindGifts(
     input: { queries },
   };
   const batches = await Promise.all(
-    queries.map((q) => firecrawlSearch(keys.firecrawlKey as string, q, 10).catch(() => ({ web: [], images: [] }))),
+    queries.map((q) =>
+      firecrawlSearch(keys.firecrawlKey as string, q, {
+        limit: 10,
+        country: ctx.code,
+        includeDomains: ctx.shops.map((s) => s.domain),
+      }).catch(() => ({ web: [], images: [] })),
+    ),
   );
   const seen = new Set<string>();
   let allResults = batches
@@ -788,11 +825,15 @@ export async function* streamFindGifts(
   // with a broader query so the run does not fail on thin results.
   const productCount = allResults.filter((r) => isProductPageUrl(r.url)).length;
   if (productCount < 3) {
-    const retry = await firecrawlSearch(
-      keys.firecrawlKey as string,
-      `${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} ${ctx.shops.split(",")[0]?.trim() ?? ""} buy`.trim().replace(/\s+/g, " "),
-      10,
-    ).catch(() => ({ web: [], images: [] as { url: string; imageUrl: string }[] }));
+    const shop0 = ctx.shops[0];
+    const retryQuery = shop0
+      ? `site:${shop0.domain}${shop0.inurl ? ` inurl:${shop0.inurl}` : ""} ${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ")
+      : `${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ");
+    const retry = await firecrawlSearch(keys.firecrawlKey as string, retryQuery, {
+      limit: 10,
+      country: ctx.code,
+      includeDomains: ctx.shops.map((s) => s.domain),
+    }).catch(() => ({ web: [], images: [] as { url: string; imageUrl: string }[] }));
     for (const r of retry.web) {
       if (!seen.has(r.url)) {
         seen.add(r.url);
