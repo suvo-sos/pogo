@@ -892,13 +892,6 @@ export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: (
           style={{ width: "100%", height: "100%", minHeight: 0 }}
         />
       </div>
-      {gift.loved ? (
-        <div style={{ display: "flex", justifyContent: "center", marginTop: 8, flexShrink: 0 }}>
-          <span style={{ background: "#ffb703", color: "#1d2b1a", borderRadius: 999, padding: "6px 14px", fontSize: 13, fontWeight: 800 }}>
-            ★ Most likely to be loved
-          </span>
-        </div>
-      ) : null}
       <div style={{ display: "flex", gap: 12, marginTop: 20, flexShrink: 0 }}>
         {gift.url ? (
           <a
