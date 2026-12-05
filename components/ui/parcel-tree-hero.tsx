@@ -677,11 +677,13 @@ export function ParcelTreeHero({
                   textShadow: "0 8px 24px rgb(0 0 0 / .65), 0 2px 8px rgb(0 0 0 / .5), 0 0 5px rgb(0 0 0 / .55)",
                 }}
               >
-                {title.split("\n").map((line, i) => (
-                  <span key={i} style={{ display: "block", whiteSpace: "nowrap" }}>
-                    {line}
-                  </span>
-                ))}
+                {String(title)
+                  .split("\n")
+                  .map((line, i) => (
+                    <span key={i} style={{ display: "block", whiteSpace: "nowrap" }}>
+                      {line}
+                    </span>
+                  ))}
               </h2>
             ) : null}
             {action ? <div style={{ position: "absolute", top: "81%" }}>{action}</div> : null}
