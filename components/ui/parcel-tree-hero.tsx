@@ -667,14 +667,15 @@ export function ParcelTreeHero({
                   textAlign: "center",
                   margin: 0,
                   fontFamily: "'Syne', 'Inter', system-ui, sans-serif",
-                  fontSize: `clamp(26px, ${54 * scale}px, 84px)`,
+                  fontSize: `clamp(22px, ${46 * scale}px, 84px)`,
                   lineHeight: 0.98,
                   letterSpacing: "-0.015em",
                   fontWeight: 800,
                   color: "#F5F5F0",
                   WebkitTextStroke: "1.5px #526B5A",
                   paintOrder: "stroke fill",
-                  textShadow: "0 2px 18px rgb(0 0 0 / .35), 0 0 5px rgb(0 0 0 / .55)",
+                  textShadow: "0 8px 24px rgb(0 0 0 / .65), 0 2px 8px rgb(0 0 0 / .5), 0 0 5px rgb(0 0 0 / .55)",
+                  whiteSpace: "pre-line",
                 }}
               >
                 {title}

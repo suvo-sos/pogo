@@ -169,7 +169,7 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
         onOpenChange={setOpenId}
         cleared={cleared}
         eyebrow={undefined}
-        title="Let find the perfect gift for your loved ones."
+        title={"Let find the perfect gift\nfor your loved ones."}
         action={
           <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(16px, 1.8vw, 22px)", padding: "14px 32px" }} onClick={(event) => { event.preventDefault(); playClick(); setCleared(true); }}>
             Find Gifts
