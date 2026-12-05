@@ -142,6 +142,12 @@ function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: n
 function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => void }) {
   const trackRef = React.useRef<HTMLDivElement>(null);
   const [index, setIndex] = React.useState(0);
+  const drag = React.useRef<{ startX: number; startLeft: number; active: boolean; moved: boolean }>({
+    startX: 0,
+    startLeft: 0,
+    active: false,
+    moved: false,
+  });
 
   const cardStep = () => {
     const el = trackRef.current;
@@ -159,6 +165,32 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
     if (!el) return;
     el.scrollTo({ left: Math.max(0, Math.min(gifts.length - 1, i)) * cardStep(), behavior: "smooth" });
   };
+  // Drag to swipe: pointer drag scrolls the track, so a mouse drag works
+  // like a touch swipe. Scroll-snap settles on the nearest card on release.
+  // A drag suppresses the card link click, so swiping never opens a gift.
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = trackRef.current;
+    if (!el) return;
+    drag.current = { startX: e.clientX, startLeft: el.scrollLeft, active: true, moved: false };
+    el.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = trackRef.current;
+    if (!el || !drag.current.active) return;
+    const dx = e.clientX - drag.current.startX;
+    if (Math.abs(dx) > 6) drag.current.moved = true;
+    el.scrollLeft = drag.current.startLeft - dx;
+  };
+  const endDrag = () => {
+    drag.current.active = false;
+  };
+  const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (drag.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+      drag.current.moved = false;
+    }
+  };
 
   return (
     <div style={{ width: "min(680px, 94vw)", margin: "0 auto", color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
@@ -171,6 +203,11 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
       <div
         ref={trackRef}
         onScroll={onScroll}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClickCapture={onClickCapture}
         style={{
           display: "flex",
           gap: 16,
@@ -179,6 +216,8 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
           paddingBottom: 8,
           WebkitOverflowScrolling: "touch",
           scrollbarWidth: "none",
+          cursor: "grab",
+          touchAction: "pan-x",
         }}
       >
         {gifts.map((g) => (

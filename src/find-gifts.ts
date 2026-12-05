@@ -208,6 +208,49 @@ function isArticleUrl(u: string): boolean {
   );
 }
 
+/** True only for a specific product page on a shop. Rejects search pages,
+ *  collection/category pages, blog articles, guides, and social posts. */
+function isProductPageUrl(u: string): boolean {
+  const lower = u.toLowerCase();
+  // Reject non-product pages.
+  if (
+    lower.includes("/s?k=") ||
+    lower.includes("/s?") ||
+    lower.includes("/search") ||
+    lower.includes("searchpage") ||
+    lower.includes("/collections/") ||
+    lower.includes("/collection/") ||
+    lower.includes("/c/kp/") ||
+    lower.includes("/category") ||
+    lower.includes("/categories/") ||
+    lower.includes("/market/") ||
+    lower.includes("/blog") ||
+    lower.includes("/article") ||
+    lower.includes("/news/") ||
+    lower.includes("/guide") ||
+    lower.includes("/list/") ||
+    lower.includes("/groups/") ||
+    lower.includes("/posts/") ||
+    lower.includes("facebook.com") ||
+    lower.includes("reddit.com") ||
+    lower.includes("twitter.com") ||
+    lower.includes("x.com") ||
+    lower.includes("instagram.com") ||
+    lower.includes("pinterest.com") ||
+    lower.includes("youtube.com")
+  ) {
+    return false;
+  }
+  // Must be a real page, not a homepage.
+  try {
+    const p = new URL(u);
+    const path = p.pathname.replace(/\/+$/, "");
+    return path !== "" && path !== "/";
+  } catch {
+    return false;
+  }
+}
+
 type WebResult = { title: string; url: string; description?: string };
 
 async function firecrawlSearch(
@@ -360,10 +403,19 @@ export async function* streamFindGifts(
       seen.add(r.url);
       return true;
     });
-  // Prefer real product pages over blog articles and gift guides. If the
-  // filter leaves too few, keep the unfiltered list rather than failing.
-  const productResults = allResults.filter((r) => !isArticleUrl(r.url));
-  const webResults = (productResults.length >= 3 ? productResults : allResults).slice(0, 6);
+  // Prefer real product pages over blog articles, search pages and
+  // collections. Only product pages go to the picker, so Kilo can pick
+  // 6 real products without being told to avoid the very links it sees.
+  // Fall back to looser lists only if the strict filter leaves too few.
+  const productResults = allResults.filter((r) => isProductPageUrl(r.url));
+  const articleFiltered = allResults.filter((r) => !isArticleUrl(r.url));
+  const webResults = (
+    productResults.length >= 3
+      ? productResults
+      : articleFiltered.length >= 3
+        ? articleFiltered
+        : allResults
+  ).slice(0, 6);
   const imageByUrl = new Map<string, string>();
   const imagesByHost = new Map<string, string>();
   for (const b of batches) {
@@ -447,7 +499,9 @@ export async function* streamFindGifts(
       price: extractPrice(r.description),
       url: r.url,
       image: photoFor(r.url),
-      why: `A practical ${interest} pick for ${who} that fits the budget.`,
+      why: r.description
+        ? r.description.slice(0, 160)
+        : `A practical ${interest} pick for ${who} that fits the budget.`,
       source: "firecrawl",
     });
   }
