@@ -270,7 +270,7 @@ export async function* streamFindGifts(
       seen.add(r.url);
       return true;
     })
-    .slice(0, 10);
+    .slice(0, 6);
   const imageByUrl = new Map<string, string>();
   for (const b of batches) {
     for (const img of b.images) imageByUrl.set(normalizeUrl(img.url), img.imageUrl);
@@ -291,12 +291,16 @@ export async function* streamFindGifts(
     input: { candidates: webResults.length },
   };
   const cands = webResults
-    .map((r, i) => `${i + 1}. ${r.title} — ${r.url}${r.description ? ` — ${r.description}` : ""}`)
+    .map((r, i) => {
+      const desc = r.description ? ` — ${r.description.slice(0, 120)}` : "";
+      return `${i + 1}. ${r.title} — ${r.url}${desc}`;
+    })
     .join("\n");
   const gText = await kiloChat(
     keys.kiloKey,
     "You pick the best real gifts from web search results. Reply with JSON only.",
-    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Prefer real product pages (shops, Amazon, brand stores) over articles. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL, and a 1-2 sentence "why" explaining why this gift suits this person. Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
+    `Gift brief: ${brief}\n\nSearch results:\n${cands}\n\nPick the 6 best real products that fit the brief and budget. Prefer real product pages (shops, Amazon, brand stores) over articles. For each, give name, brand (shop or brand, or the site domain), price if the snippet shows one (else null), the product URL, and a 1-sentence "why" explaining why this gift suits this person. Reply with JSON only: {"gifts": [{"name": "...", "brand": "...", "price": "...", "url": "...", "why": "..."}]}`,
+    8000,
   );
   const picked = parseJsonBlock(gText) as {
     gifts?: { name?: string; brand?: string; price?: string | null; url?: string; why?: string }[];
