@@ -1595,7 +1595,7 @@ export function GiftQuiz() {
               background: "#ffffff",
               color: "#1d2b1a",
               border: "1.5px solid oklch(0.965 0.022 88 / .4)",
-              borderRadius: 14,
+              borderRadius: 999,
               padding: "14px 18px",
               fontSize: 16,
               fontWeight: 600,
@@ -1629,11 +1629,11 @@ export function GiftQuiz() {
               onClick={() => social.trim() && submitSocial(social.trim())}
               disabled={!social.trim()}
               style={{
-                background: "#E8E5D8",
-                border: "2px solid #ffb703",
-                color: "#1d2b1a",
+                background: "#F97316",
+                border: "none",
+                color: "#ffffff",
                 borderRadius: 999,
-                padding: "15px 40px",
+                padding: "15px 36px",
                 fontSize: 17,
                 fontWeight: 700,
                 cursor: social.trim() ? "pointer" : "default",
@@ -1646,17 +1646,17 @@ export function GiftQuiz() {
               type="button"
               onClick={() => submitSocial(null)}
               style={{
-                background: "#E8E5D8",
-                border: "2px solid #ffb703",
+                background: "#ffffff",
+                border: "none",
                 color: "#1d2b1a",
                 borderRadius: 999,
-                padding: "15px 40px",
-                fontSize: 17,
+                padding: "12px 24px",
+                fontSize: 15,
                 fontWeight: 700,
                 cursor: "pointer",
               }}
             >
-              Skip — I don&apos;t have their social media
+              Skip
             </button>
           </div>
         </>
