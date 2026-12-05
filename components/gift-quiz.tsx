@@ -30,6 +30,7 @@ type ChatItem =
 
 const TOOL_LABELS: Record<string, string> = {
   read_social: "Reading their social profile",
+  plan_search: "Planning the search",
   search_web: "Searching the web",
   pick_gifts: "Picking the best gifts",
 };
