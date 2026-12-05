@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { playClick } from "@/lib/sound";
+import { MascotCards, type MascotCard, type MascotShape } from "@/components/ui/mascot-cards";
 import {
   Armchair,
   Baby,
@@ -646,174 +647,301 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
   );
 }
 
-/** After the agent finishes, the chat clears and the gifts show as swipe
- *  cards: a horizontal snap-scroll carousel, one gift per card. Swipe on
- *  a phone, scroll or use the arrows on a computer. */
-function SwipeCards({ gifts }: { gifts: ChatGift[] }) {
-  const [betterPriceGift, setBetterPriceGift] = React.useState<ChatGift | null>(null);
-  const trackRef = React.useRef<HTMLDivElement>(null);
-  const [index, setIndex] = React.useState(0);
-  const drag = React.useRef<{ startX: number; startLeft: number; active: boolean; moved: boolean }>({
-    startX: 0,
-    startLeft: 0,
-    active: false,
-    moved: false,
-  });
+/** After the agent finishes, the chat clears and the gifts show as a
+ *  MascotCards deck: one gift in front, glossy, tilting with the pointer,
+ *  squishing on tap, swipe or dock to switch. The real product photo is
+ *  drawn into the card's character area via the card's custom `render`,
+ *  so the photo gets the same tilt / glare / squish treatment as the
+ *  built-in mascots. Photos are contain-fit inside a padded tile (shop
+ *  packshots are white-background, cover-fit floods the card white), and
+ *  the deck only mounts once the photos have loaded, so the dock
+ *  thumbnails paint the real photo instead of the fallback blob. The Buy
+ *  Now / Better Price / Share buttons sit under the deck and always act
+ *  on the gift in front. Gift names use a smaller nameSize (28, not 46):
+ *  product titles are long and would wrap up into the photo area. */
+const GIFT_DECK_COLORS = ["#ffb703", "#22c55e", "#f97316", "#3b82f6", "#a855f7", "#ec4899"];
+const GIFT_DECK_SHAPES: MascotShape[] = ["cloud", "sprout", "pebble", "drop"];
 
-  const cardStep = () => {
-    const el = trackRef.current;
-    if (!el) return 1;
-    const card = el.querySelector<HTMLElement>("[data-swipe-card]");
-    return card ? card.offsetWidth + 16 : 1;
-  };
-  const onScroll = () => {
-    const el = trackRef.current;
-    if (!el) return;
-    setIndex(Math.min(gifts.length - 1, Math.max(0, Math.round(el.scrollLeft / cardStep()))));
-  };
-  const goTo = (i: number) => {
-    const el = trackRef.current;
-    if (!el) return;
-    el.scrollTo({ left: Math.max(0, Math.min(gifts.length - 1, i)) * cardStep(), behavior: "smooth" });
-  };
-  // Drag to swipe: pointer drag scrolls the track, so a mouse drag works
-  // like a touch swipe. Scroll-snap settles on the nearest card on release.
-  // A drag suppresses the card link click, so swiping never opens a gift.
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = trackRef.current;
-    if (!el) return;
-    drag.current = { startX: e.clientX, startLeft: el.scrollLeft, active: true, moved: false };
-    try {
-      el.setPointerCapture(e.pointerId);
-    } catch {
-      // Pointer capture is best-effort; the drag still works via bubbling.
-    }
-  };
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const el = trackRef.current;
-    if (!el || !drag.current.active) return;
-    const dx = e.clientX - drag.current.startX;
-    if (Math.abs(dx) > 6) drag.current.moved = true;
-    el.scrollLeft = drag.current.startLeft - dx;
-  };
-  const endDrag = () => {
-    drag.current.active = false;
-  };
-  const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (drag.current.moved) {
-      e.preventDefault();
-      e.stopPropagation();
-      drag.current.moved = false;
-    }
-  };
+function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => void }) {
+  const [betterPriceGift, setBetterPriceGift] = React.useState<ChatGift | null>(null);
+  const [index, setIndex] = React.useState(0);
+  const [copied, setCopied] = React.useState(false);
+  const [imgsReady, setImgsReady] = React.useState(false);
+  const imgCache = React.useRef(new Map<string, HTMLImageElement>());
+
+  // Preload the product photos and only mount the deck once they have all
+  // settled (loaded or failed, 4s cap). The deck paints its thumbnails
+  // once and repaints the front card every frame, so mounting early would
+  // freeze the thumbnails on the fallback blob and flash a blank photo.
+  React.useEffect(() => {
+    let done = false;
+    const settle = () => {
+      if (!done) {
+        done = true;
+        setImgsReady(true);
+      }
+    };
+    const imgs = gifts
+      .filter((g) => g.image)
+      .map((g) => {
+        const img = new Image();
+        img.referrerPolicy = "no-referrer";
+        img.src = g.image as string;
+        imgCache.current.set(g.id, img);
+        return img;
+      });
+    Promise.all(
+      imgs.map(
+        (im) =>
+          im.complete
+            ? Promise.resolve()
+            : new Promise<void>((r) => {
+                im.onload = () => r();
+                im.onerror = () => r();
+              }),
+      ),
+    ).then(settle);
+    const t = setTimeout(settle, 4000);
+    return () => {
+      done = true;
+      clearTimeout(t);
+    };
+  }, [gifts]);
+
+  const cards = React.useMemo<MascotCard[]>(
+    () =>
+      gifts.map((g, i) => {
+        const color = GIFT_DECK_COLORS[i % GIFT_DECK_COLORS.length];
+        // Product titles are 40+ chars and wrap to 3 lines at 28px, which
+        // climbs into the photo tile. Cap the card title at ~2 lines
+        // (word boundary + ellipsis); the full title is on the Buy Now
+        // page and was already shown on the chat gift card.
+        const shortName =
+          g.name.length <= 34 ? g.name : g.name.slice(0, 34).replace(/\s+\S*$/, "") + "…";
+        return {
+          name: shortName,
+          tagline: `${g.brand ?? "Gift pick"}${g.price ? `\n${g.price}` : ""}`,
+          description: g.why ? g.why.slice(0, 75) : "",
+          color,
+          shape: GIFT_DECK_SHAPES[i % GIFT_DECK_SHAPES.length],
+          render: (ctx, info) => {
+            const { width: w, height: h } = info;
+            const img = imgCache.current.get(g.id);
+            if (img && img.complete && img.naturalWidth > 0) {
+              // Contain-fit the photo inside a padded, round-cornered tile.
+              // Shop photos are white-background packshots: cover-fitting
+              // them floods the whole card white and washes out the
+              // brand/price line above it. Contained, the white stays
+              // inside the photo and the dark card shows around it.
+              const padX = w * 0.07;
+              const padY = h * 0.09;
+              const s = Math.min((w - padX * 2) / img.naturalWidth, (h - padY * 2) / img.naturalHeight) * (1 + info.squish * 0.04);
+              const dw = img.naturalWidth * s;
+              const dh = img.naturalHeight * s;
+              const dx = (w - dw) / 2 + info.pointer.x * 10;
+              const dy = (h - dh) / 2 - info.pointer.y * 6;
+              const r = Math.min(dw, dh) * 0.08;
+              ctx.save();
+              ctx.beginPath();
+              if (typeof ctx.roundRect === "function") ctx.roundRect(dx, dy, dw, dh, r);
+              else ctx.rect(dx, dy, dw, dh);
+              ctx.clip();
+              ctx.drawImage(img, dx, dy, dw, dh);
+              const gloss = ctx.createLinearGradient(dx, dy, dx + dw, dy + dh);
+              gloss.addColorStop(0, "rgba(255,255,255,0.10)");
+              gloss.addColorStop(0.5, "rgba(255,255,255,0)");
+              ctx.fillStyle = gloss;
+              ctx.fillRect(dx, dy, dw, dh);
+              ctx.restore();
+              return;
+            }
+            // No photo yet (or it failed to load): a glossy blob in the
+            // gift's colour, with eyes and a smile, like the mascots.
+            const r = Math.min(w, h) * 0.3;
+            const cx = w / 2 + info.pointer.x * 10;
+            const cy = h / 2 - info.pointer.y * 6;
+            const grad = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+            grad.addColorStop(0, "#ffffff");
+            grad.addColorStop(0.25, color);
+            grad.addColorStop(1, color);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, r, r * 0.86, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#0b0a12";
+            const eyeH = Math.max(0.15, 1 - info.blink) * r * 0.12;
+            for (const x of [-0.24, 0.24]) {
+              ctx.beginPath();
+              ctx.ellipse(cx + x * r, cy - 0.02 * r, r * 0.085, eyeH, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.strokeStyle = "#0b0a12";
+            ctx.lineWidth = Math.max(2, r * 0.04);
+            ctx.beginPath();
+            ctx.arc(cx, cy + r * 0.08, r * 0.22, Math.PI * 0.15, Math.PI * 0.85);
+            ctx.stroke();
+          },
+        };
+      }),
+    [gifts],
+  );
 
   if (betterPriceGift) {
     return <BetterPriceView gift={betterPriceGift} onBack={() => setBetterPriceGift(null)} />;
   }
 
+  const gift = gifts[Math.min(index, gifts.length - 1)];
+
+  const shareGift = async () => {
+    playClick();
+    const text = `${gift.name}${gift.price ? ` — ${gift.price}` : ""}`;
+    const url = gift.url ?? "";
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title: gift.name, text, url });
+        return;
+      } catch {
+        // User cancelled, or share failed — fall through to copy.
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url ? `${text}\n${url}` : text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable — nothing to do.
+    }
+  };
+
+  if (!imgsReady) {
+    return (
+      <div style={{ width: "min(680px, 94vw)", margin: "0 auto", padding: "60px 0", textAlign: "center", color: "oklch(0.965 0.022 88)", fontSize: 16 }}>
+        Laying out your gifts…
+      </div>
+    );
+  }
+
   return (
     <div style={{ width: "min(680px, 94vw)", margin: "0 auto", color: "oklch(0.965 0.022 88)", textAlign: "left" }}>
-      <h2
-        style={{
-          fontFamily: SERIF,
-          fontSize: "clamp(30px, 6vw, 44px)",
-          lineHeight: 1.05,
-          margin: "0 0 18px",
-          fontWeight: 500,
-          textAlign: "center",
-        }}
-      >
-        Your gifts
-      </h2>
-      <div
-        ref={trackRef}
-        onScroll={onScroll}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onClickCapture={onClickCapture}
-        style={{
-          display: "flex",
-          gap: 16,
-          overflowX: "auto",
-          scrollSnapType: "x mandatory",
-          paddingBottom: 8,
-          WebkitOverflowScrolling: "touch",
-          scrollbarWidth: "none",
-          cursor: "grab",
-          touchAction: "pan-x",
-        }}
-      >
-        {gifts.map((g) => (
-          <div key={g.id} data-swipe-card style={{ flex: "0 0 min(340px, 82vw)", scrollSnapAlign: "center", display: "flex" }}>
-            <GiftCard gift={g} photoHeight={240} onBetterPrice={setBetterPriceGift} fill />
-          </div>
-        ))}
+      <div style={{ width: "100%", height: "min(700px, 74dvh)", minHeight: 520 }}>
+        <MascotCards
+          cards={cards}
+          label={"YOUR\nGIFTS"}
+          nameSize={28}
+          background="transparent"
+          cardColor="oklch(0.24 0.05 160)"
+          textColor="#f4f4f5"
+          mutedColor="oklch(0.85 0.03 100 / .75)"
+          dockColor="#f4f4f5"
+          actionLabel="Buy this gift"
+          onIndexChange={(i) => {
+            setIndex(i);
+            setCopied(false);
+          }}
+          onAction={(card) => {
+            const i = cards.indexOf(card);
+            const g = gifts[i >= 0 ? i : 0];
+            if (g?.url) window.open(g.url, "_blank", "noreferrer");
+          }}
+          style={{ width: "100%", height: "100%" }}
+        />
       </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, marginTop: 14 }}>
-        <button
-          type="button"
-          aria-label="Previous gift"
-          onClick={() => goTo(index - 1)}
-          disabled={index === 0}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: "50%",
-            border: "1px solid oklch(0.965 0.022 88 / .35)",
-            background: "transparent",
-            color: "oklch(0.965 0.022 88)",
-            fontSize: 18,
-            cursor: index === 0 ? "default" : "pointer",
-            opacity: index === 0 ? 0.35 : 1,
-          }}
-        >
-          ←
-        </button>
-        <div style={{ display: "flex", gap: 7 }}>
-          {gifts.map((g, i) => (
-            <button
-              key={g.id}
-              type="button"
-              aria-label={`Go to gift ${i + 1}`}
-              onClick={() => goTo(i)}
-              style={{
-                width: i === index ? 26 : 8,
-                height: 8,
-                borderRadius: 999,
-                border: "none",
-                padding: 0,
-                background: i === index ? "#ffb703" : "oklch(0.965 0.022 88 / .3)",
-                cursor: "pointer",
-                transition: "width .25s ease, background .25s ease",
-              }}
-            />
-          ))}
+      {gift.loved ? (
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 4 }}>
+          <span style={{ background: "#ffb703", color: "#1d2b1a", borderRadius: 999, padding: "6px 14px", fontSize: 13, fontWeight: 800 }}>
+            ★ Most likely to be loved
+          </span>
         </div>
+      ) : null}
+      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+        {gift.url ? (
+          <a
+            href={gift.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => playClick()}
+            style={{
+              flex: 1,
+              background: "#ffb703",
+              color: "#1d2b1a",
+              borderRadius: 999,
+              padding: "13px 10px",
+              fontSize: 15,
+              fontWeight: 700,
+              textAlign: "center",
+              textDecoration: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Buy Now{gift.price ? ` — ${gift.price}` : ""}
+          </a>
+        ) : null}
         <button
           type="button"
-          aria-label="Next gift"
-          onClick={() => goTo(index + 1)}
-          disabled={index === gifts.length - 1}
+          onClick={() => {
+            playClick();
+            setBetterPriceGift(gift);
+          }}
           style={{
-            width: 40,
-            height: 40,
-            borderRadius: "50%",
-            border: "1px solid oklch(0.965 0.022 88 / .35)",
+            flex: 1,
             background: "transparent",
             color: "oklch(0.965 0.022 88)",
-            fontSize: 18,
-            cursor: index === gifts.length - 1 ? "default" : "pointer",
-            opacity: index === gifts.length - 1 ? 0.35 : 1,
+            border: "1px solid oklch(0.965 0.022 88 / .4)",
+            borderRadius: 999,
+            padding: "13px 10px",
+            fontSize: 15,
+            fontWeight: 700,
+            textAlign: "center",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
           }}
         >
-          →
+          Better Price
+        </button>
+        <button
+          type="button"
+          onClick={shareGift}
+          aria-label={copied ? "Link copied" : "Share this gift"}
+          title={copied ? "Link copied" : "Share this gift"}
+          style={{
+            flexShrink: 0,
+            width: 48,
+            height: 48,
+            borderRadius: "50%",
+            border: "1px solid oklch(0.965 0.022 88 / .4)",
+            background: copied ? "#ffb703" : "transparent",
+            color: copied ? "#1d2b1a" : "oklch(0.965 0.022 88)",
+            fontSize: 18,
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {copied ? "✓" : "↗"}
+        </button>
+      </div>
+      <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
+        <button
+          type="button"
+          onClick={onRestart}
+          style={{
+            background: "transparent",
+            border: "none",
+            color: "oklch(0.9 0.03 100 / .7)",
+            fontSize: 15,
+            textDecoration: "underline",
+            textUnderlineOffset: 4,
+            cursor: "pointer",
+          }}
+        >
+          Start over
         </button>
       </div>
     </div>
   );
 }
+
 
 function ToolCard({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
   const [open, setOpen] = React.useState(false);
@@ -1127,7 +1255,7 @@ function AgentChat({
   ].filter(Boolean) as string[];
 
   if (showResults && gifts.length > 0) {
-    return <SwipeCards gifts={gifts} />;
+    return <GiftDeck gifts={gifts} onRestart={onRestart} />;
   }
 
   return (

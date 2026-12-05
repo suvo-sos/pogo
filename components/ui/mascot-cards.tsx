@@ -79,6 +79,10 @@ export interface MascotCardsProps {
   glare?: boolean;
   /** Font stack for all text. */
   font?: string;
+  /** Size of the big lowercase name on the card. Defaults to 46. Long
+   *  names (e.g. product titles) need a smaller size so they don't wrap
+   *  up into the character area. */
+  nameSize?: number;
   /** Class name on the root element. */
   className?: string;
   /** Inline style on the root element. */
@@ -529,6 +533,7 @@ export function MascotCards({
   tilt = 18,
   glare = true,
   font = FONT,
+  nameSize = 46,
   className,
   style,
 }: MascotCardsProps) {
@@ -945,7 +950,7 @@ export function MascotCards({
                 <div style={{ position: "absolute", left: 38, right: 30, bottom: 34, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
                   <div
                     ref={(el) => { nameRefs.current[i] = el; }}
-                    style={{ fontSize: 46, fontWeight: 600, letterSpacing: "-0.005em", lineHeight: 1.1, paddingRight: 6, backgroundImage: `linear-gradient(100deg, ${pal[1]}, ${c.color} 30%, ${pal[2]} 55%, ${pal[1]} 80%, ${c.color})`, backgroundSize: "260% 100%", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", WebkitTextFillColor: "transparent", textTransform: "lowercase" }}
+                    style={{ fontSize: nameSize, fontWeight: 600, letterSpacing: "-0.005em", lineHeight: 1.1, paddingRight: 6, backgroundImage: `linear-gradient(100deg, ${pal[1]}, ${c.color} 30%, ${pal[2]} 55%, ${pal[1]} 80%, ${c.color})`, backgroundSize: "260% 100%", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", WebkitTextFillColor: "transparent", textTransform: "lowercase" }}
                   >{c.name}</div>
                   <div aria-hidden style={{ marginTop: 10, marginLeft: 3, width: 26, height: 3, borderRadius: 2, background: `linear-gradient(90deg, ${c.color}, ${pal[1]})` }} />
                   <div style={{ marginTop: 16, marginLeft: 2, color: textColor, opacity: 0.94, fontSize: descPx, fontWeight: 500, lineHeight: 1.42, letterSpacing: "0.01em", whiteSpace: "pre-line" }}>{c.description ?? ""}</div>
