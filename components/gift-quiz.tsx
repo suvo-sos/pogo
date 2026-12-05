@@ -327,7 +327,7 @@ function GiftCard({
               onClick={() => playClick()}
               style={{
                 flex: 1,
-                background: "#ffb703",
+                background: "#ce7f20",
                 color: "#1d2b1a",
                 borderRadius: 999,
                 padding: "11px 10px",
@@ -374,7 +374,7 @@ function GiftCard({
               height: 42,
               borderRadius: "50%",
               border: "1px solid oklch(0.965 0.022 88 / .4)",
-              background: copied ? "#ffb703" : "transparent",
+              background: copied ? "#ce7f20" : "transparent",
               color: copied ? "#1d2b1a" : "oklch(0.965 0.022 88)",
               fontSize: 18,
               cursor: "pointer",
@@ -572,7 +572,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
                 {i === 0 && opt.price ? (
                   <span
                     style={{
-                      background: "#ffb703",
+                      background: "#ce7f20",
                       color: "#1d2b1a",
                       borderRadius: 999,
                       padding: "3px 10px",
@@ -608,7 +608,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
                 onClick={() => playClick()}
                 style={{
                   flexShrink: 0,
-                  background: "#ffb703",
+                  background: "#ce7f20",
                   color: "#1d2b1a",
                   borderRadius: 999,
                   padding: "10px 18px",
@@ -862,7 +862,7 @@ function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => vo
             onClick={() => playClick()}
             style={{
               flex: 1,
-              background: "#ffb703",
+              background: "#ce7f20",
               color: "#1d2b1a",
               borderRadius: 999,
               padding: "13px 10px",
@@ -909,7 +909,7 @@ function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => vo
             height: 48,
             borderRadius: "50%",
             border: "1px solid oklch(0.965 0.022 88 / .4)",
-            background: copied ? "#ffb703" : "transparent",
+            background: copied ? "#ce7f20" : "transparent",
             color: copied ? "#1d2b1a" : "oklch(0.965 0.022 88)",
             fontSize: 18,
             cursor: "pointer",
@@ -983,7 +983,7 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
               width: 18,
               height: 18,
               borderRadius: "50%",
-              background: "#ffb703",
+              background: "#ce7f20",
               color: "#14101f",
               display: "flex",
               alignItems: "center",
@@ -1279,7 +1279,7 @@ function AgentChat({
             <span
               key={c}
               style={{
-                background: "#ffb703",
+                background: "#ce7f20",
                 color: "#1d2b1a",
                 borderRadius: 999,
                 padding: "8px 16px",
@@ -1331,7 +1331,7 @@ function AgentChat({
             type="button"
             onClick={onRestart}
             style={{
-              background: "#ffb703",
+              background: "#ce7f20",
               border: "none",
               color: "#1d2b1a",
               borderRadius: 999,
@@ -1617,7 +1617,7 @@ export function GiftQuiz() {
               onClick={() => social.trim() && submitSocial(social.trim())}
               disabled={!social.trim()}
               style={{
-                background: "#ffb703",
+                background: "#ce7f20",
                 border: "none",
                 color: "#1d2b1a",
                 borderRadius: 999,
@@ -1706,7 +1706,7 @@ export function GiftQuiz() {
                 disabled={!priceValue}
                 onClick={() => chooseBudget(`$${priceValue}`)}
                 style={{
-                  background: "#ffb703",
+                  background: "#ce7f20",
                   border: "none",
                   color: "#1d2b1a",
                   borderRadius: 999,
