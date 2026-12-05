@@ -621,10 +621,12 @@ async function firecrawlSearch(
   };
   if (opts.country) body.country = opts.country;
   if (opts.location) body.location = opts.location;
+  // Firecrawl rejects a request that sends BOTH includeDomains and
+  // excludeDomains (HTTP 400), so send only one: includeDomains wins
+  // when present (it is the stronger restriction — only the shops).
   if (opts.includeDomains && opts.includeDomains.length > 0) {
     body.includeDomains = opts.includeDomains;
-  }
-  if (opts.excludeDomains && opts.excludeDomains.length > 0) {
+  } else if (opts.excludeDomains && opts.excludeDomains.length > 0) {
     body.excludeDomains = opts.excludeDomains;
   }
   const res = await fetch(FIRECRAWL_URL, {
@@ -873,7 +875,6 @@ export async function* streamBetterPrices(
         limit: 10,
         country: ctx.code,
         includeDomains: [shops[i].domain],
-        excludeDomains: EXCLUDE_DOMAINS,
       }).catch(() => ({ web: [], images: [] })),
     ),
   );
@@ -1095,14 +1096,18 @@ export async function* streamFindGifts(
     name: "search_web",
     input: { queries },
   };
+  // One shop per query (cycling through the planned shops): Firecrawl's
+  // includeDomains with 2+ domains returns 0 results, but with a single
+  // domain it works. So query 1 searches amazon.in, query 2 flipkart.com,
+  // query 3 amazon.in again, and so on.
+  const shops = config.includeDomains.length > 0 ? config.includeDomains : ctx.shops.map((s) => s.domain);
   const batches = await Promise.all(
-    queries.map((q) =>
+    queries.map((q, i) =>
       firecrawlSearch(keys.firecrawlKey as string, q, {
         limit: config.limit,
         country: config.country,
         location: config.location,
-        includeDomains: config.includeDomains,
-        excludeDomains: config.excludeDomains,
+        includeDomains: [shops[i % shops.length]],
       }).catch(() => ({ web: [], images: [] })),
     ),
   );
@@ -1123,8 +1128,7 @@ export async function* streamFindGifts(
       limit: config.limit,
       country: config.country,
       location: config.location,
-      includeDomains: config.includeDomains,
-      excludeDomains: config.excludeDomains,
+      includeDomains: [shops[0]],
     }).catch(() => ({ web: [], images: [] as { url: string; imageUrl: string }[] }));
     for (const r of retry.web) {
       if (!seen.has(r.url)) {
