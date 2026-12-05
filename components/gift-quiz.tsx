@@ -1480,6 +1480,21 @@ export function GiftQuiz() {
           {/* Input + buttons share one 440px column: the input is full
               width and the two buttons split the row equally. */}
           <div style={{ width: "100%", maxWidth: 440, margin: "0 auto" }}>
+          {(() => {
+            const v = social.toLowerCase();
+            const platform = v.includes("instagram.com")
+              ? "Instagram"
+              : v.includes("x.com") || v.includes("twitter.com")
+                ? "X"
+                : v.includes("tiktok.com")
+                  ? "TikTok"
+                  : null;
+            return platform ? (
+              <div style={{ marginBottom: 12, fontSize: 14, color: "oklch(0.9 0.03 100 / .75)" }}>
+                Detected: <span style={{ color: "#ffb703", fontWeight: 700 }}>{platform}</span> profile
+              </div>
+            ) : null;
+          })()}
           <input
             type="text"
             value={social}
@@ -1510,21 +1525,6 @@ export function GiftQuiz() {
               (e.currentTarget as HTMLInputElement).style.borderColor = "transparent";
             }}
           />
-          {(() => {
-            const v = social.toLowerCase();
-            const platform = v.includes("instagram.com")
-              ? "Instagram"
-              : v.includes("x.com") || v.includes("twitter.com")
-                ? "X"
-                : v.includes("tiktok.com")
-                  ? "TikTok"
-                  : null;
-            return platform ? (
-              <div style={{ marginTop: 12, fontSize: 14, color: "oklch(0.9 0.03 100 / .75)" }}>
-                Detected: <span style={{ color: "#ffb703", fontWeight: 700 }}>{platform}</span> profile
-              </div>
-            ) : null;
-          })()}
           <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 12, flexWrap: "nowrap", width: "100%" }}>
             <button
               type="button"
