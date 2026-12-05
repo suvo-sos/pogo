@@ -125,7 +125,7 @@ const DEMO_STYLE = `
 @font-face{font-family:"PTH Serif";font-style:italic;font-weight:500;font-display:block;src:url(${SERIF_FONT}) format("woff2")}
 .pth-demo [data-pth-serif]{font-family:"PTH Serif","Playfair Display",Georgia,"Times New Roman",serif;font-style:italic;font-weight:500}
 .pth-demo-cta{display:inline-flex;align-items:center;gap:.6em;height:2.9em;padding:0 1.45em;border-radius:999px;font-weight:600;letter-spacing:.01em;text-decoration:none;
-color:oklch(0.27 0.05 160);background:linear-gradient(180deg,oklch(0.975 0.02 88),oklch(0.92 0.04 84));
+color:oklch(0.27 0.05 160);background:#E8E5D8;
 box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 14px 26px -12px rgb(0 0 0 / .7);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
 @media (hover:hover){.pth-demo-cta:hover{transform:translateY(-2px);box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 20px 30px -12px rgb(0 0 0 / .75)}}
 .pth-demo-cta:focus-visible{outline:2px solid oklch(0.93 0.07 88);outline-offset:3px}
@@ -171,7 +171,7 @@ export default function Demo({ autoplay = true }: { autoplay?: boolean }) {
         eyebrow={undefined}
         title="Let find the perfect gift for your loved ones."
         action={
-          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(22px, 2.3vw, 30px)", padding: "20px 44px" }} onClick={(event) => { event.preventDefault(); playClick(); setCleared(true); }}>
+          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(16px, 1.8vw, 22px)", padding: "14px 32px" }} onClick={(event) => { event.preventDefault(); playClick(); setCleared(true); }}>
             Find Gifts
           </a>
         }
