@@ -679,6 +679,11 @@ export async function* streamFindGifts(
 ): AsyncGenerator<AgentEvent> {
   const budget = answers.budget ?? "any budget";
   const social = (answers.social ?? "").trim() || null;
+  // Detail answers, only asked when the user skipped the social step.
+  const who = answers.who ?? null;
+  const age = answers.age ?? null;
+  const gender = answers.gender ?? null;
+  const interest = answers.interest ?? null;
   // The shopper's country (from the browser/IP) decides the currency and
   // which shops the agent searches, so prices and links are local to them.
   const ctx = countryContext(answers);
@@ -703,7 +708,9 @@ export async function* streamFindGifts(
     type: "message",
     text: social
       ? `I'll read their social profile to see what they're into, then search the web for gifts in your budget.`
-      : `I'll search the web for gifts in your budget, then pick the best ones.`,
+      : interest
+        ? `I'll search the web for ${interest} gifts${who ? ` for ${who}` : ""} in your budget, then pick the best ones.`
+        : `I'll search the web for gifts in your budget, then pick the best ones.`,
   };
   yield { type: "message_done" };
 
@@ -733,9 +740,22 @@ export async function* streamFindGifts(
       status: "done",
     };
   }
-  const brief = social
-    ? `Gift for ${social}${interests.length > 0 ? `, into: ${interests.join(", ")}` : ""}. Budget: ${budget}. ${place}`
-    : `Gift. Budget: ${budget}. ${place}`;
+  // No social profile: use the detailed answers instead (asked only when
+  // the user skipped the social step). The interest becomes the search
+  // topic, so the agent still searches for specific products, not generic
+  // "best gifts" pages.
+  if (interests.length === 0 && interest) {
+    interests = [interest];
+  }
+  const brief = [
+    social ? `Gift for ${social}` : who ? `Gift for ${who}` : "Gift",
+    age ? `age ${age}` : null,
+    gender ? `gender ${gender}` : null,
+    interests.length > 0 ? `into: ${interests.join(", ")}` : null,
+    `Budget: ${budget}`,
+  ]
+    .filter(Boolean)
+    .join(", ") + `. ${place}`;
 
   let gifts: FoundGift[] = [];
 

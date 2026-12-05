@@ -654,6 +654,10 @@ function AgentChat({
 
   const chips = [
     answers.social ? `For: ${answers.social}` : null,
+    answers.who ? `For: ${answers.who}` : null,
+    answers.age ? `Age: ${answers.age}` : null,
+    answers.gender ? `Gender: ${answers.gender}` : null,
+    answers.interest ? `Into: ${answers.interest}` : null,
     answers.budget ? `Budget: ${answers.budget}` : null,
   ].filter(Boolean) as string[];
 
@@ -750,13 +754,45 @@ function AgentChat({
   );
 }
 
+const DETAIL_QUESTIONS = [
+  {
+    id: "who",
+    text: "Who is the gift for?",
+    options: ["Mom", "Dad", "Partner", "Friend", "Sibling", "Grandparent", "Colleague", "Someone else"],
+  },
+  {
+    id: "age",
+    text: "How old are they?",
+    options: ["Under 18", "18–25", "26–35", "36–50", "51–65", "65+"],
+  },
+  {
+    id: "gender",
+    text: "Gender?",
+    options: ["Female", "Male", "Non-binary", "Prefer not to say"],
+  },
+  {
+    id: "interest",
+    text: "What are they into?",
+    options: ["Tech", "Style", "Home", "Food & Drink", "Self-care", "Books", "Fitness", "Music & Art"],
+  },
+] as const;
+
 const BUDGET_OPTIONS = ["Under $25", "$25–$50", "$50–$100", "$100–$250", "$250+"];
 
-/** Two steps, both skippable: (1) the recipient's social media account —
- *  the agent reads their posts to learn what they are actually into;
- *  (2) the gift budget. Then the agent works. */
+type StepDef =
+  | { kind: "social" }
+  | { kind: "detail"; q: (typeof DETAIL_QUESTIONS)[number] }
+  | { kind: "budget" };
+
+const SHORT_STEPS: StepDef[] = [{ kind: "social" }, { kind: "budget" }];
+
+/** Two paths: if the user gives the recipient's social media, only the
+ *  budget is asked. If they skip it, the detailed questions (who / age /
+ *  gender / into) are asked instead, so the agent still has something to
+ *  work with. Every step is skippable. */
 export function GiftQuiz() {
-  const [step, setStep] = React.useState(0);
+  const [steps, setSteps] = React.useState<StepDef[]>(SHORT_STEPS);
+  const [stepIdx, setStepIdx] = React.useState(0);
   const [social, setSocial] = React.useState("");
   const [answers, setAnswers] = React.useState<Record<string, string | null>>({});
   const [phase, setPhase] = React.useState<"quiz" | "working">("quiz");
@@ -764,7 +800,28 @@ export function GiftQuiz() {
   const submitSocial = (value: string | null) => {
     playClick();
     setAnswers((prev) => ({ ...prev, social: value }));
-    setStep(1);
+    if (value) {
+      // Social provided — no detail questions, straight to budget.
+      setSteps(SHORT_STEPS);
+    } else {
+      // Skipped — ask who / age / gender / into, then budget.
+      setSteps([
+        { kind: "social" },
+        ...DETAIL_QUESTIONS.map((q) => ({ kind: "detail" as const, q })),
+        { kind: "budget" },
+      ]);
+    }
+    setStepIdx(1);
+  };
+
+  const chooseDetail = (id: string, value: string | null) => {
+    playClick();
+    setAnswers((prev) => ({ ...prev, [id]: value }));
+    if (stepIdx + 1 >= steps.length) {
+      setPhase("working");
+    } else {
+      setStepIdx((i) => i + 1);
+    }
   };
 
   const chooseBudget = (value: string | null) => {
@@ -777,7 +834,8 @@ export function GiftQuiz() {
     playClick();
     setAnswers({});
     setSocial("");
-    setStep(0);
+    setSteps(SHORT_STEPS);
+    setStepIdx(0);
     setPhase("quiz");
   };
 
@@ -785,24 +843,83 @@ export function GiftQuiz() {
     return <AgentChat answers={answers} onRestart={restart} />;
   }
 
+  const step = steps[stepIdx];
+  if (!step) return null;
+
+  const skipButton = (onSkip: () => void, label: string) => (
+    <button
+      type="button"
+      onClick={onSkip}
+      style={{
+        marginTop: 26,
+        background: "transparent",
+        border: "none",
+        color: "oklch(0.9 0.03 100 / .7)",
+        fontSize: 15,
+        textDecoration: "underline",
+        textUnderlineOffset: 4,
+        cursor: "pointer",
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  const optionGrid = (options: readonly string[], onPick: (v: string) => void) => (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, maxWidth: 560, margin: "0 auto" }}>
+      {options.map((opt) => (
+        <button
+          key={opt}
+          type="button"
+          onClick={() => onPick(opt)}
+          style={{
+            background: "oklch(0.965 0.022 88)",
+            color: "#1d2b1a",
+            border: "2px solid transparent",
+            borderRadius: 18,
+            padding: "16px 20px",
+            fontSize: 17,
+            fontWeight: 700,
+            cursor: "pointer",
+            boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
+            transition: "transform .12s ease, border-color .12s ease, box-shadow .12s ease",
+          }}
+          onMouseDown={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.transform = "scale(.97)";
+            (e.currentTarget as HTMLButtonElement).style.borderColor = "#ffb703";
+          }}
+          onMouseUp={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+            (e.currentTarget as HTMLButtonElement).style.borderColor = "transparent";
+          }}
+        >
+          {opt}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div style={{ width: "min(680px, 92vw)", margin: "0 auto", textAlign: "center", color: "oklch(0.965 0.022 88)" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 18 }}>
-        {[0, 1].map((i) => (
+        {steps.map((_, i) => (
           <span
             key={i}
             style={{
-              width: i === step ? 26 : 8,
+              width: i === stepIdx ? 26 : 8,
               height: 8,
               borderRadius: 999,
-              background: i <= step ? "#ffb703" : "oklch(0.965 0.022 88 / .3)",
+              background: i <= stepIdx ? "#ffb703" : "oklch(0.965 0.022 88 / .3)",
               transition: "width .3s ease, background .3s ease",
             }}
           />
         ))}
       </div>
 
-      {step === 0 ? (
+      {step.kind === "social" ? (
         <>
           <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 12px", fontWeight: 500 }}>
             Their social media
@@ -863,78 +980,23 @@ export function GiftQuiz() {
               Continue
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => submitSocial(null)}
-            style={{
-              marginTop: 26,
-              background: "transparent",
-              border: "none",
-              color: "oklch(0.9 0.03 100 / .7)",
-              fontSize: 15,
-              textDecoration: "underline",
-              textUnderlineOffset: 4,
-              cursor: "pointer",
-            }}
-          >
-            Skip — I don't have their social media
-          </button>
+          {skipButton(() => submitSocial(null), "Skip — I don't have their social media")}
+        </>
+      ) : step.kind === "detail" ? (
+        <>
+          <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
+            {step.q.text}
+          </h2>
+          {optionGrid(step.q.options, (v) => chooseDetail(step.q.id, v))}
+          {skipButton(() => chooseDetail(step.q.id, null), "Skip this question")}
         </>
       ) : (
         <>
           <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
             What's your budget?
           </h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, maxWidth: 560, margin: "0 auto" }}>
-            {BUDGET_OPTIONS.map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => chooseBudget(opt)}
-                style={{
-                  background: "oklch(0.965 0.022 88)",
-                  color: "#1d2b1a",
-                  border: "2px solid transparent",
-                  borderRadius: 18,
-                  padding: "16px 20px",
-                  fontSize: 17,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
-                  transition: "transform .12s ease, border-color .12s ease, box-shadow .12s ease",
-                }}
-                onMouseDown={(e) => {
-                  (e.currentTarget as HTMLButtonElement).style.transform = "scale(.97)";
-                  (e.currentTarget as HTMLButtonElement).style.borderColor = "#ffb703";
-                }}
-                onMouseUp={(e) => {
-                  (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
-                  (e.currentTarget as HTMLButtonElement).style.borderColor = "transparent";
-                }}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => chooseBudget(null)}
-            style={{
-              marginTop: 26,
-              background: "transparent",
-              border: "none",
-              color: "oklch(0.9 0.03 100 / .7)",
-              fontSize: 15,
-              textDecoration: "underline",
-              textUnderlineOffset: 4,
-              cursor: "pointer",
-            }}
-          >
-            Skip this question
-          </button>
+          {optionGrid(BUDGET_OPTIONS, (v) => chooseBudget(v))}
+          {skipButton(() => chooseBudget(null), "Skip this question")}
         </>
       )}
     </div>
