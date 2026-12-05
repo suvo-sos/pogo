@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/router";
 import { playClick } from "@/lib/sound";
 import { HugeiconsIcon } from "@hugeicons/react";
 
@@ -15,6 +16,7 @@ const SkipForwardIcon = [
   ["path", { d: "M19.9922 5V19", stroke: "currentColor", strokeLinecap: "round", strokeWidth: "1.5", key: "1" }],
 ] as const;
 import { MascotCards, type MascotCard, type MascotShape } from "@/components/ui/mascot-cards";
+import { useGiftFlow, type ChatGift } from "@/components/gift-flow";
 import {
   Armchair,
   Baby,
@@ -89,18 +91,6 @@ const OPTION_ICONS: Record<string, LucideIcon> = {
   "$100–$250": CreditCard,
   "$250+": Gem,
   "Custom price": Pencil,
-};
-
-type ChatGift = {
-  id: string;
-  name: string;
-  brand?: string;
-  price?: string;
-  url?: string;
-  image?: string;
-  why?: string;
-  source: "firecrawl";
-  loved?: boolean;
 };
 
 type ChatProfile = {
@@ -677,7 +667,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
 const GIFT_DECK_COLORS = ["#ffb703", "#22c55e", "#f97316", "#3b82f6", "#a855f7", "#ec4899"];
 const GIFT_DECK_SHAPES: MascotShape[] = ["cloud", "sprout", "pebble", "drop"];
 
-function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => void }) {
+export function GiftDeck({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => void }) {
   const [betterPriceGift, setBetterPriceGift] = React.useState<ChatGift | null>(null);
   const [index, setIndex] = React.useState(0);
   const [copied, setCopied] = React.useState(false);
@@ -1080,28 +1070,29 @@ function ToolCard({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
  *  the open. Its messages stream in, its tool calls show live, and each
  *  gift arrives as a card with a photo, a title and why it suits the
  *  person. It only shows real gifts found live on the web via Firecrawl —
- *  no invented suggestions, no demo fallback. */
-function AgentChat({
-  answers,
-  onRestart,
-}: {
-  answers: Record<string, string | null>;
-  onRestart: () => void;
-}) {
+ *  no invented suggestions, no demo fallback. Answers come from the flow
+ *  context; when the run finishes with gifts, they go into the context
+ *  and the page moves to /final. If the run found no gifts (error), it
+ *  stays on the chat so the error stays visible. */
+export function AgentChat() {
+  const { answers, restart, setGifts } = useGiftFlow();
+  const router = useRouter();
   const [items, setItems] = React.useState<ChatItem[]>([]);
   const [done, setDone] = React.useState(false);
-  const [showResults, setShowResults] = React.useState(false);
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const msgId = React.useRef(0);
 
   const gifts = items.filter((it) => it.kind === "gift").map((it) => it.gift);
 
-  // When the agent finishes, clear the chat and show the gifts as swipe
-  // cards. A short pause lets the closing message read first. If the run
-  // found no gifts (error), stay on the chat so the error stays visible.
+  // When the agent finishes, clear the chat and show the gifts on /final.
+  // A short pause lets the closing message read first. If the run found
+  // no gifts (error), stay on the chat so the error stays visible.
   React.useEffect(() => {
     if (!done || gifts.length === 0) return;
-    const t = setTimeout(() => setShowResults(true), 900);
+    const t = setTimeout(() => {
+      setGifts(gifts);
+      router.push("/final");
+    }, 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done, gifts.length]);
@@ -1281,10 +1272,6 @@ function AgentChat({
     answers.budget ? `Budget: ${answers.budget}` : null,
   ].filter(Boolean) as string[];
 
-  if (showResults && gifts.length > 0) {
-    return <GiftDeck gifts={gifts} onRestart={onRestart} />;
-  }
-
   return (
     <div
       style={{
@@ -1356,7 +1343,7 @@ function AgentChat({
         <div style={{ flexShrink: 0, display: "flex", justifyContent: "center", paddingTop: 12 }}>
           <button
             type="button"
-            onClick={onRestart}
+            onClick={restart}
             style={{
               background: "#ce7f20",
               border: "none",
@@ -1377,122 +1364,23 @@ function AgentChat({
   );
 }
 
-const DETAIL_QUESTIONS = [
-  {
-    id: "who",
-    text: "Who is the gift for?",
-    options: ["Mom", "Dad", "Partner", "Friend", "Sibling", "Grandparent", "Colleague", "Someone else"],
-  },
-  {
-    id: "age",
-    text: "How old are they?",
-    options: ["Under 18", "18–25", "26–35", "36–50", "51–65", "65+"],
-  },
-  {
-    id: "gender",
-    text: "Gender?",
-    options: ["Female", "Male"],
-  },
-  {
-    id: "interest",
-    text: "What are they into?",
-    options: ["Tech", "Style", "Home", "Food & Drink", "Self-care", "Books", "Fitness", "Music & Art"],
-  },
-] as const;
-
-/** Answers on the "Who is the gift for?" step that already settle the
- *  gender question — asking it again would be dumb. */
-const GENDER_BY_WHO: Record<string, string> = { Mom: "Female", Dad: "Male" };
-
 const BUDGET_OPTIONS = ["Under $25", "$25–$50", "$50–$100", "$100–$250", "$250+"];
 
 /** Sixth budget tile — tapping it opens a mini input for any amount. */
 const CUSTOM_BUDGET = "Custom price";
 
-type StepDef =
-  | { kind: "social" }
-  | { kind: "detail"; q: (typeof DETAIL_QUESTIONS)[number] }
-  | { kind: "budget" };
-
-const SHORT_STEPS: StepDef[] = [{ kind: "social" }, { kind: "budget" }];
-
 /** Two paths: if the user gives the recipient's social media, only the
  *  budget is asked. If they skip it, the detailed questions (who / age /
  *  gender / into) are asked instead, so the agent still has something to
  *  work with. Every step is skippable. */
+/** The quiz steps, rendered on /questions. The step state lives in the
+ *  flow context so it survives route changes; answering the last step
+ *  moves the flow to /agent (see gift-flow.tsx). The custom-price
+ *  mini-form is the only state that stays local to this component. */
 export function GiftQuiz() {
-  const [steps, setSteps] = React.useState<StepDef[]>(SHORT_STEPS);
-  const [stepIdx, setStepIdx] = React.useState(0);
-  const [social, setSocial] = React.useState("");
-  const [answers, setAnswers] = React.useState<Record<string, string | null>>({});
-  const [phase, setPhase] = React.useState<"quiz" | "working">("quiz");
+  const { steps, stepIdx, social, setSocial, submitSocial, chooseDetail, chooseBudget } = useGiftFlow();
   const [showCustomPrice, setShowCustomPrice] = React.useState(false);
   const [customPrice, setCustomPrice] = React.useState("");
-
-  const submitSocial = (value: string | null) => {
-    playClick();
-    setAnswers((prev) => ({ ...prev, social: value }));
-    if (value) {
-      // Social provided — no detail questions, straight to budget.
-      setSteps(SHORT_STEPS);
-    } else {
-      // Skipped — ask who / age / gender / into, then budget.
-      setSteps([
-        { kind: "social" },
-        ...DETAIL_QUESTIONS.map((q) => ({ kind: "detail" as const, q })),
-        { kind: "budget" },
-      ]);
-    }
-    setStepIdx(1);
-  };
-
-  const chooseDetail = (id: string, value: string | null) => {
-    playClick();
-    // Picking Mom or Dad already answers the gender question — drop that
-    // step from the queue instead of asking it a second time.
-    const impliedGender = id === "who" && value ? GENDER_BY_WHO[value] ?? null : null;
-    let nextSteps = steps;
-    if (impliedGender) {
-      const genderIdx = steps.findIndex(
-        (s, i) => i > stepIdx && s.kind === "detail" && s.q.id === "gender"
-      );
-      if (genderIdx !== -1) {
-        nextSteps = steps.filter((_, i) => i !== genderIdx);
-        setSteps(nextSteps);
-      }
-    }
-    setAnswers((prev) => ({
-      ...prev,
-      [id]: value,
-      ...(impliedGender ? { gender: impliedGender } : null),
-    }));
-    if (stepIdx + 1 >= nextSteps.length) {
-      setPhase("working");
-    } else {
-      setStepIdx((i) => i + 1);
-    }
-  };
-
-  const chooseBudget = (value: string | null) => {
-    playClick();
-    setAnswers((prev) => ({ ...prev, budget: value }));
-    setPhase("working");
-  };
-
-  const restart = () => {
-    playClick();
-    setAnswers({});
-    setSocial("");
-    setSteps(SHORT_STEPS);
-    setStepIdx(0);
-    setPhase("quiz");
-    setShowCustomPrice(false);
-    setCustomPrice("");
-  };
-
-  if (phase === "working") {
-    return <AgentChat answers={answers} onRestart={restart} />;
-  }
 
   const step = steps[stepIdx];
   if (!step) return null;
@@ -1589,6 +1477,9 @@ export function GiftQuiz() {
             Paste The Social Media Of the person You wanted to Gift
           </h2>
           <div style={{ height: 60 }} />
+          {/* Input + buttons share one 440px column: the input is full
+              width and the two buttons split the row equally. */}
+          <div style={{ width: "100%", maxWidth: 440, margin: "0 auto" }}>
           <input
             type="text"
             value={social}
@@ -1602,7 +1493,6 @@ export function GiftQuiz() {
             spellCheck={false}
             style={{
               width: "100%",
-              maxWidth: 440,
               boxSizing: "border-box",
               background: "#ffffff",
               color: "#1d2b1a",
@@ -1635,7 +1525,7 @@ export function GiftQuiz() {
               </div>
             ) : null;
           })()}
-          <div style={{ marginTop: 18, display: "flex", justifyContent: "center", alignItems: "center", gap: 12, flexWrap: "nowrap" }}>
+          <div style={{ marginTop: 18, display: "flex", alignItems: "center", gap: 12, flexWrap: "nowrap", width: "100%" }}>
             <button
               type="button"
               onClick={() => social.trim() && submitSocial(social.trim())}
@@ -1646,7 +1536,8 @@ export function GiftQuiz() {
                 color: "#ffffff",
                 borderRadius: 999,
                 height: 52,
-                padding: "0 28px",
+                flex: 1,
+                padding: "0 8px",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -1655,7 +1546,6 @@ export function GiftQuiz() {
                 fontWeight: 700,
                 cursor: social.trim() ? "pointer" : "default",
                 opacity: social.trim() ? 1 : 0.45,
-                flexShrink: 1,
                 minWidth: 0,
                 whiteSpace: "nowrap",
               }}
@@ -1672,7 +1562,8 @@ export function GiftQuiz() {
                 color: "#1d2b1a",
                 borderRadius: 999,
                 height: 52,
-                padding: "0 20px",
+                flex: 1,
+                padding: "0 8px",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -1680,7 +1571,6 @@ export function GiftQuiz() {
                 fontSize: 15,
                 fontWeight: 700,
                 cursor: "pointer",
-                flexShrink: 1,
                 minWidth: 0,
                 whiteSpace: "nowrap",
               }}
@@ -1688,6 +1578,7 @@ export function GiftQuiz() {
               Skip
               <HugeiconsIcon icon={SkipForwardIcon} size={18} strokeWidth={2} />
             </button>
+          </div>
           </div>
         </>
       ) : step.kind === "detail" ? (

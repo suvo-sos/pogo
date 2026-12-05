@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/router";
 import { ParcelTreeHero } from "@/components/ui/parcel-tree-hero";
-import { GiftQuiz } from "@/components/gift-quiz";
 import { playClick } from "@/lib/sound";
 import type { Parcel, ParcelOrnament } from "@/components/ui/parcel-tree-hero";
 
@@ -134,9 +134,18 @@ box-shadow:0 1px 0 rgb(255 255 255 / .8) inset,0 14px 26px -12px rgb(0 0 0 / .7)
 `;
 
 export default function Demo({ autoplay = false }: { autoplay?: boolean }) {
+  const router = useRouter();
   const [openId, setOpenId] = React.useState(null as string | null);
   const [touring, setTouring] = React.useState(autoplay);
   const [cleared, setCleared] = React.useState(false);
+  const navTimer = React.useRef<number | null>(null);
+
+  // If the user leaves before the delayed navigation fires, don't push.
+  React.useEffect(() => {
+    return () => {
+      if (navTimer.current !== null) window.clearTimeout(navTimer.current);
+    };
+  }, []);
 
   React.useEffect(() => {
     if (!touring) return;
@@ -171,29 +180,12 @@ export default function Demo({ autoplay = false }: { autoplay?: boolean }) {
         eyebrow={undefined}
         title={"Find the gift 🎁\nsomeone loves"}
         action={
-          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(16px, 1.8vw, 22px)", padding: "14px 32px" }} onClick={(event) => { event.preventDefault(); playClick(); setCleared(true); }}>
+          <a className="pth-demo-cta" href="#gifts" style={{ fontSize: "clamp(16px, 1.8vw, 22px)", padding: "14px 32px" }} onClick={(event) => { event.preventDefault(); playClick(); setCleared(true); navTimer.current = window.setTimeout(() => router.push("/questions"), 700); }}>
             Find Gifts 🎁
           </a>
         }
         note={undefined}
       />
-      {cleared ? (
-        <div
-          className="pth-quiz-in"
-          style={{
-            position: "absolute",
-            inset: 0,
-            zIndex: 50,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "24px 0",
-            pointerEvents: "auto",
-          }}
-        >
-          <GiftQuiz />
-        </div>
-      ) : null}
     </div>
   );
 }

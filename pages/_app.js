@@ -1,5 +1,6 @@
 import Head from "next/head";
 import "../styles/globals.css";
+import { GiftFlowProvider } from "@/components/gift-flow";
 
 export default function App({ Component, pageProps }) {
   return (
@@ -14,7 +15,9 @@ export default function App({ Component, pageProps }) {
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
       </Head>
-      <Component {...pageProps} />
+      <GiftFlowProvider>
+        <Component {...pageProps} />
+      </GiftFlowProvider>
     </>
   );
 }
