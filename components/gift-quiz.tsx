@@ -35,7 +35,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-const SERIF = "'Instrument Serif', Georgia, 'Times New Roman', serif";
+/** Premium font pairing: Syne for display (headings, gift names, the
+ *  hero title) and Inter for body/UI text. */
+const DISPLAY = "'Syne', 'Inter', system-ui, sans-serif";
+const BODY = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif";
 
 /** Big icon for every answer, keyed by the exact option label. */
 const OPTION_ICONS: Record<string, LucideIcon> = {
@@ -132,7 +135,7 @@ function GiftPhoto({ gift, height = 200 }: { gift: ChatGift; height?: number }) 
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontFamily: SERIF,
+          fontFamily: DISPLAY,
           fontSize: 56,
           color: "#ffb703",
         }}
@@ -295,10 +298,10 @@ function GiftCard({
       >
         {gift.url ? (
           <a href={gift.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none", color: "inherit" }}>
-            <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
+            <div style={{ fontFamily: DISPLAY, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
           </a>
         ) : (
-          <div style={{ fontFamily: SERIF, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
+          <div style={{ fontFamily: DISPLAY, fontSize: 22, lineHeight: 1.15 }}>{gift.name}</div>
         )}
         {gift.brand ? (
           <div style={{ marginTop: 5, fontSize: 13, color: "oklch(0.85 0.03 100 / .7)" }}>{gift.brand}</div>
@@ -505,7 +508,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
         <div style={{ minWidth: 0, flex: 1 }}>
           <div
             style={{
-              fontFamily: SERIF,
+              fontFamily: DISPLAY,
               fontSize: 18,
               lineHeight: 1.2,
               overflow: "hidden",
@@ -522,7 +525,7 @@ function BetterPriceView({ gift, onBack }: { gift: ChatGift; onBack: () => void 
         </div>
       </div>
 
-      <h2 style={{ fontFamily: SERIF, fontSize: "clamp(28px, 5vw, 38px)", lineHeight: 1.05, margin: "0 0 6px", fontWeight: 500 }}>
+      <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(28px, 5vw, 38px)", lineHeight: 1.05, margin: "0 0 6px", fontWeight: 500 }}>
         Better prices
       </h2>
       <p style={{ margin: "0 0 18px", fontSize: 15, color: "oklch(0.9 0.03 100 / .75)" }}>
@@ -1558,7 +1561,7 @@ export function GiftQuiz() {
 
       {step.kind === "social" ? (
         <>
-          <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
+          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
             Their social media
           </h2>
           <p style={{ margin: "0 0 30px", fontSize: 16, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .75)" }}>
@@ -1636,7 +1639,7 @@ export function GiftQuiz() {
         </>
       ) : step.kind === "detail" ? (
         <>
-          <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
+          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
             {step.q.text}
           </h2>
           {optionGrid(step.q.options, (v) => chooseDetail(step.q.id, v))}
@@ -1644,7 +1647,7 @@ export function GiftQuiz() {
         </>
       ) : (
         <>
-          <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
+          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
             What's your budget?
           </h2>
           {showCustomPrice ? (

@@ -485,7 +485,7 @@ export function ParcelTreeHero({
           <div
             id={dialogId}
             style={{
-              fontFamily: "'Instrument Serif', Georgia, 'Times New Roman', serif",
+              fontFamily: "'Syne', 'Inter', system-ui, sans-serif",
               fontSize: wide ? 46 : 34,
               lineHeight: 1.08,
               letterSpacing: "-0.01em",
@@ -664,11 +664,11 @@ export function ParcelTreeHero({
                   width: "min(1100px, 94vw)",
                   textAlign: "center",
                   margin: 0,
-                  fontFamily: "'Instrument Serif', Georgia, 'Times New Roman', serif",
+                  fontFamily: "'Syne', 'Inter', system-ui, sans-serif",
                   fontSize: `clamp(32px, ${87 * scale}px, 108px)`,
                   lineHeight: 0.98,
                   letterSpacing: "-0.015em",
-                  fontWeight: 500,
+                  fontWeight: 800,
                   color: "#ff2f2f",
                   WebkitTextStroke: "1.5px #ffffff",
                   paintOrder: "stroke fill",
