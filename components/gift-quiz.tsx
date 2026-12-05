@@ -1576,9 +1576,7 @@ export function GiftQuiz() {
           <h2 style={{ fontFamily: "'Fraunces', 'Georgia', serif", fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
             Their social media
           </h2>
-          <p style={{ margin: "0 0 30px", fontSize: 16, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .75)" }}>
-            One link is all it takes. The agent reads their recent posts, captions and who they follow, then works out what they'd actually love.
-          </p>
+          <div style={{ height: 30 }} />
           <input
             type="text"
             value={social}
