@@ -1573,7 +1573,7 @@ export function GiftQuiz() {
 
       {step.kind === "social" ? (
         <>
-          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
+          <h2 style={{ fontFamily: DISPLAY, fontSize: "clamp(26px, 5vw, 44px)", lineHeight: 1.05, margin: "0 0 14px", fontWeight: 500 }}>
             Paste The Social Media Of the person You wanted to Gift
           </h2>
           <div style={{ height: 30 }} />
@@ -1623,7 +1623,7 @@ export function GiftQuiz() {
               </div>
             ) : null;
           })()}
-          <div style={{ marginTop: 18 }}>
+          <div style={{ marginTop: 18, display: "flex", justifyContent: "center", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <button
               type="button"
               onClick={() => social.trim() && submitSocial(social.trim())}
@@ -1642,8 +1642,23 @@ export function GiftQuiz() {
             >
               Continue
             </button>
+            <button
+              type="button"
+              onClick={() => submitSocial(null)}
+              style={{
+                background: "#E8E5D8",
+                border: "2px solid #ffb703",
+                color: "#1d2b1a",
+                borderRadius: 999,
+                padding: "15px 40px",
+                fontSize: 17,
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              Skip — I don&apos;t have their social media
+            </button>
           </div>
-          {skipButton(() => submitSocial(null), "Skip — I don't have their social media")}
         </>
       ) : step.kind === "detail" ? (
         <>
