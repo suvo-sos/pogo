@@ -14,10 +14,10 @@
 
 export type GiftAnswers = {
   who?: string | null;
+  age?: string | null;
+  gender?: string | null;
   budget?: string | null;
   interest?: string | null;
-  occasion?: string | null;
-  vibe?: string | null;
   /** ISO country code from the visitor (CF-IPCountry on the Worker). */
   country?: string | null;
   /** Browser locale, e.g. "en-IN". */
@@ -450,15 +450,15 @@ export async function* streamFindGifts(
   keys: { kiloKey?: string; firecrawlKey?: string },
 ): AsyncGenerator<AgentEvent> {
   const who = answers.who ?? "someone special";
+  const age = answers.age ?? "any age";
+  const gender = answers.gender ?? "any gender";
   const budget = answers.budget ?? "any budget";
   const interest = answers.interest ?? "anything";
-  const occasion = answers.occasion ?? "any occasion";
-  const vibe = answers.vibe ?? "any vibe";
   // The shopper's country (from the browser/IP) decides the currency and
   // which shops the agent searches, so prices and links are local to them.
   const ctx = countryContext(answers);
   const place = `The shopper is in ${ctx.code}. Search for products sold there on ${ctx.shops}, priced in ${ctx.currency} (${ctx.symbol}).`;
-  const brief = `Gift for ${who}. Budget: ${budget}. They are into: ${interest}. Occasion: ${occasion}. Vibe: ${vibe}. ${place}`;
+  const brief = `Gift for ${who}, age ${age}, gender ${gender}. Budget: ${budget}. They are into: ${interest}. ${place}`;
 
   // The agent only finds real gifts through Firecrawl web search. Without
   // the Firecrawl key it cannot search, so it says so plainly instead of

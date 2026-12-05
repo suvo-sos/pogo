@@ -10,6 +10,16 @@ const QUESTIONS = [
     options: ["Mom", "Dad", "Partner", "Friend", "Sibling", "Grandparent", "Colleague", "Someone else"],
   },
   {
+    id: "age",
+    text: "How old are they?",
+    options: ["Under 18", "18–25", "26–35", "36–50", "51–65", "65+"],
+  },
+  {
+    id: "gender",
+    text: "Gender?",
+    options: ["Female", "Male", "Non-binary", "Prefer not to say"],
+  },
+  {
     id: "budget",
     text: "What's your budget?",
     options: ["Under $25", "$25–$50", "$50–$100", "$100–$250", "$250+"],
@@ -18,16 +28,6 @@ const QUESTIONS = [
     id: "interest",
     text: "What are they into?",
     options: ["Tech", "Style", "Home", "Food & Drink", "Self-care", "Books", "Fitness", "Music & Art"],
-  },
-  {
-    id: "occasion",
-    text: "What's the occasion?",
-    options: ["Christmas", "Birthday", "Anniversary", "Thank you", "Just because"],
-  },
-  {
-    id: "vibe",
-    text: "What vibe should it have?",
-    options: ["Practical", "Fun", "Luxurious", "Cozy", "Unique"],
   },
 ] as const;
 
@@ -69,7 +69,7 @@ function GiftPhoto({ gift, height = 200 }: { gift: ChatGift; height?: number }) 
         style={{
           width: "100%",
           height,
-          background: "linear-gradient(135deg, oklch(0.32 0.05 270), oklch(0.2 0.04 270))",
+          background: "linear-gradient(135deg, oklch(0.36 0.055 160), oklch(0.22 0.05 160))",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -119,8 +119,8 @@ function GiftCard({ gift, photoHeight = 200 }: { gift: ChatGift; photoHeight?: n
   );
   const style: React.CSSProperties = {
     display: "block",
-    background: "oklch(0.22 0.04 270)",
-    border: "1px solid oklch(0.35 0.05 270)",
+    background: "oklch(0.24 0.05 160)",
+    border: "1px solid oklch(0.42 0.05 160)",
     borderRadius: 16,
     overflow: "hidden",
     textDecoration: "none",
@@ -295,13 +295,15 @@ function SwipeCards({ gifts, onRestart }: { gifts: ChatGift[]; onRestart: () => 
           type="button"
           onClick={onRestart}
           style={{
-            background: "transparent",
-            border: "1px solid oklch(0.965 0.022 88 / .4)",
-            color: "oklch(0.965 0.022 88)",
+            background: "#ffb703",
+            border: "none",
+            color: "#1d2b1a",
             borderRadius: 999,
-            padding: "12px 26px",
-            fontSize: 15,
+            padding: "14px 30px",
+            fontSize: 16,
+            fontWeight: 700,
             cursor: "pointer",
+            boxShadow: "0 4px 18px rgb(0 0 0 / .3)",
           }}
         >
           Start over
@@ -592,10 +594,10 @@ function AgentChat({
 
   const chips = [
     answers.who ? `For: ${answers.who}` : null,
+    answers.age ? `Age: ${answers.age}` : null,
+    answers.gender ? answers.gender : null,
     answers.budget ? `Budget: ${answers.budget}` : null,
     answers.interest ? `Into: ${answers.interest}` : null,
-    answers.occasion ? `Occasion: ${answers.occasion}` : null,
-    answers.vibe ? `Vibe: ${answers.vibe}` : null,
   ].filter(Boolean) as string[];
 
   if (showResults && gifts.length > 0) {
@@ -691,13 +693,15 @@ function AgentChat({
             type="button"
             onClick={onRestart}
             style={{
-              background: "transparent",
-              border: "1px solid oklch(0.965 0.022 88 / .4)",
-              color: "oklch(0.965 0.022 88)",
+              background: "#ffb703",
+              border: "none",
+              color: "#1d2b1a",
               borderRadius: 999,
-              padding: "12px 26px",
-              fontSize: 15,
+              padding: "14px 30px",
+              fontSize: 16,
+              fontWeight: 700,
               cursor: "pointer",
+              boxShadow: "0 4px 18px rgb(0 0 0 / .3)",
             }}
           >
             Start over
@@ -758,7 +762,7 @@ export function GiftQuiz() {
       <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
         {q.text}
       </h2>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, maxWidth: 560, margin: "0 auto" }}>
         {q.options.map((opt) => (
           <button
             key={opt}
@@ -766,13 +770,26 @@ export function GiftQuiz() {
             onClick={() => choose(opt)}
             style={{
               background: "oklch(0.965 0.022 88)",
-              color: "#14101f",
-              border: "none",
-              borderRadius: 999,
-              padding: "14px 24px",
-              fontSize: 16,
-              fontWeight: 600,
+              color: "#1d2b1a",
+              border: "2px solid transparent",
+              borderRadius: 18,
+              padding: "16px 20px",
+              fontSize: 17,
+              fontWeight: 700,
               cursor: "pointer",
+              boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
+              transition: "transform .12s ease, border-color .12s ease, box-shadow .12s ease",
+            }}
+            onMouseDown={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.transform = "scale(.97)";
+              (e.currentTarget as HTMLButtonElement).style.borderColor = "#ffb703";
+            }}
+            onMouseUp={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+              (e.currentTarget as HTMLButtonElement).style.borderColor = "transparent";
             }}
           >
             {opt}
