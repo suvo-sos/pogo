@@ -98,12 +98,14 @@ function budgetPhrase(budget: string, ctx: { currency: string; symbol: string })
 }
 
 /** 3 search queries built from the answers — no AI call, so the search
- *  starts immediately and cannot fail on a model error. Each query is
- *  constrained to ONE shop's product pages with Firecrawl's own query
- *  operators: `site:` pins the shop, `inurl:` pins the product-URL
- *  pattern (dp = Amazon /dp/, itm = Flipkart /p/itm). A plain "buy"
- *  query searches the whole web and returns shop search pages; the
- *  operators make the search engine return product pages instead. */
+ *  starts immediately and cannot fail on a model error. Each query names
+ *  one shop with Firecrawl's `site:` operator; the request body further
+ *  restricts results to the country's shops via `includeDomains`. A plain
+ *  "buy" query searches the whole web and returns shop search pages;
+ *  pinning the shop makes the search engine return that shop's pages.
+ *  NOTE: do NOT add `inurl:` here — it over-constrains the search and
+ *  Firecrawl returns almost nothing (verified: 1 card). The URL filter
+ *  (isProductPageUrl) is the backstop that keeps only real product pages. */
 function buildQueries(
   interests: string[],
   budget: string,
@@ -129,9 +131,7 @@ function buildQueries(
   }
   return terms.slice(0, 3).map((p, i) => {
     const shop = shops[i % shops.length];
-    const site = `site:${shop.domain}`;
-    const inurl = shop.inurl ? ` inurl:${shop.inurl}` : "";
-    return `${site}${inurl} ${p} ${bp} buy`.trim().replace(/\s+/g, " ");
+    return `site:${shop.domain} ${p} ${bp} buy`.trim().replace(/\s+/g, " ");
   });
 }
 
@@ -807,7 +807,7 @@ export async function* streamFindGifts(
   const batches = await Promise.all(
     queries.map((q) =>
       firecrawlSearch(keys.firecrawlKey as string, q, {
-        limit: 10,
+        limit: 15,
         country: ctx.code,
         includeDomains: ctx.shops.map((s) => s.domain),
       }).catch(() => ({ web: [], images: [] })),
@@ -827,10 +827,10 @@ export async function* streamFindGifts(
   if (productCount < 3) {
     const shop0 = ctx.shops[0];
     const retryQuery = shop0
-      ? `site:${shop0.domain}${shop0.inurl ? ` inurl:${shop0.inurl}` : ""} ${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ")
+      ? `site:${shop0.domain} ${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ")
       : `${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ");
     const retry = await firecrawlSearch(keys.firecrawlKey as string, retryQuery, {
-      limit: 10,
+      limit: 15,
       country: ctx.code,
       includeDomains: ctx.shops.map((s) => s.domain),
     }).catch(() => ({ web: [], images: [] as { url: string; imageUrl: string }[] }));
@@ -845,14 +845,15 @@ export async function* streamFindGifts(
   // Only strict product pages go to the picker — a shop's own product URL
   // pattern is the only proof a result is a real product. A category page,
   // list page, Q&A page or an unknown shop is never a gift, even if it
-  // means fewer cards. Also drop results whose title is just a URL.
-  // Tiered fallback so the search does not fail outright: if the strict
-  // whitelist finds too few, use the clean list (no articles, no listing
-  // pages, no video/social/Q&A) so the user still gets gifts instead of
-  // an error. A few good cards beat an error screen.
+  // means fewer cards. Also drop results whose title is just a URL, and
+  // ebooks / Kindle editions — a ₹0.00 ebook is not a gift.
   const titled = allResults.filter((r) => !/^https?:\/\//i.test(r.title.trim()));
-  const strictResults = titled.filter((r) => isProductPageUrl(r.url));
-  const cleanResults = titled.filter((r) => !isBadResult(r.url));
+  const notEbook = (r: WebResult) => {
+    const hay = `${r.url} ${r.title}`.toLowerCase();
+    return !hay.includes("ebook") && !hay.includes("kindle");
+  };
+  const strictResults = titled.filter((r) => isProductPageUrl(r.url) && notEbook(r));
+  const cleanResults = titled.filter((r) => !isBadResult(r.url) && notEbook(r));
   const webResults = (strictResults.length >= 3 ? strictResults : cleanResults).slice(0, 6);
   const imageByUrl = new Map<string, string>();
   for (const b of batches) {
