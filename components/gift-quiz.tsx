@@ -3,15 +3,6 @@
 import * as React from "react";
 import type { Parcel } from "@/components/ui/parcel-tree-hero";
 import { playClick } from "@/lib/sound";
-import {
-  Agent,
-  AgentContent,
-  AgentHeader,
-  AgentInstructions,
-  AgentOutput,
-  AgentTool,
-  AgentTools,
-} from "@/components/ui/agent";
 
 const QUESTIONS = [
   {
@@ -501,52 +492,6 @@ function AgentChat({
       }}
     >
       <style>{`@keyframes pth-spin{to{transform:rotate(360deg)}}@keyframes pth-blink{0%,100%{opacity:1}50%{opacity:0}}`}</style>
-      <div style={{ flexShrink: 0, marginBottom: 12 }}>
-        <Agent>
-          <AgentHeader model="kilo-auto/free" name="Gift Agent" />
-          <AgentContent>
-            <AgentInstructions>
-              Find real gifts for a person from their quiz answers. Search the web for real products, check they fit the budget, and explain why each gift suits them.
-            </AgentInstructions>
-            <AgentTools>
-              <AgentTool
-                value="search_web"
-                tool={{
-                  description: "Search the web for real gift products",
-                  jsonSchema: {
-                    type: "object",
-                    properties: { queries: { type: "array", items: { type: "string" } } },
-                    required: ["queries"],
-                  },
-                }}
-              />
-              <AgentTool
-                value="pick_gifts"
-                tool={{
-                  description: "Pick the best gifts and explain why each fits",
-                  jsonSchema: {
-                    type: "object",
-                    properties: { candidates: { type: "number" } },
-                    required: ["candidates"],
-                  },
-                }}
-              />
-              <AgentTool
-                value="suggest_gifts"
-                tool={{
-                  description: "Suggest real products from knowledge when web search is unavailable",
-                  jsonSchema: {
-                    type: "object",
-                    properties: { brief: { type: "string" } },
-                    required: ["brief"],
-                  },
-                }}
-              />
-            </AgentTools>
-            <AgentOutput schema="interface Gift { name: string; brand?: string; price?: string; url: string; image?: string; why: string }" />
-          </AgentContent>
-        </Agent>
-      </div>
       {chips.length > 0 && (
         <div style={{ flexShrink: 0, display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
           {chips.map((c) => (
