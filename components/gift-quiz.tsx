@@ -3,34 +3,6 @@
 import * as React from "react";
 import { playClick } from "@/lib/sound";
 
-const QUESTIONS = [
-  {
-    id: "who",
-    text: "Who is the gift for?",
-    options: ["Mom", "Dad", "Partner", "Friend", "Sibling", "Grandparent", "Colleague", "Someone else"],
-  },
-  {
-    id: "age",
-    text: "How old are they?",
-    options: ["Under 18", "18–25", "26–35", "36–50", "51–65", "65+"],
-  },
-  {
-    id: "gender",
-    text: "Gender?",
-    options: ["Female", "Male", "Non-binary", "Prefer not to say"],
-  },
-  {
-    id: "budget",
-    text: "What's your budget?",
-    options: ["Under $25", "$25–$50", "$50–$100", "$100–$250", "$250+"],
-  },
-  {
-    id: "interest",
-    text: "What are they into?",
-    options: ["Tech", "Style", "Home", "Food & Drink", "Self-care", "Books", "Fitness", "Music & Art"],
-  },
-] as const;
-
 const SERIF = "'Instrument Serif', Georgia, 'Times New Roman', serif";
 
 type ChatGift = {
@@ -57,6 +29,7 @@ type ChatItem =
   | { kind: "gift"; gift: ChatGift };
 
 const TOOL_LABELS: Record<string, string> = {
+  read_social: "Reading their social profile",
   search_web: "Searching the web",
   pick_gifts: "Picking the best gifts",
 };
@@ -586,11 +559,8 @@ function AgentChat({
   }, []);
 
   const chips = [
-    answers.who ? `For: ${answers.who}` : null,
-    answers.age ? `Age: ${answers.age}` : null,
-    answers.gender ? `Gender: ${answers.gender}` : null,
+    answers.social ? `For: ${answers.social}` : null,
     answers.budget ? `Budget: ${answers.budget}` : null,
-    answers.interest ? `Into: ${answers.interest}` : null,
   ].filter(Boolean) as string[];
 
   if (showResults && gifts.length > 0) {
@@ -686,26 +656,33 @@ function AgentChat({
   );
 }
 
+const BUDGET_OPTIONS = ["Under $25", "$25–$50", "$50–$100", "$100–$250", "$250+"];
+
+/** Two steps, both skippable: (1) the recipient's social media account —
+ *  the agent reads their posts to learn what they are actually into;
+ *  (2) the gift budget. Then the agent works. */
 export function GiftQuiz() {
   const [step, setStep] = React.useState(0);
+  const [social, setSocial] = React.useState("");
   const [answers, setAnswers] = React.useState<Record<string, string | null>>({});
   const [phase, setPhase] = React.useState<"quiz" | "working">("quiz");
 
-  const choose = (value: string | null) => {
-    const q = QUESTIONS[step];
-    if (!q) return;
+  const submitSocial = (value: string | null) => {
     playClick();
-    setAnswers((prev) => ({ ...prev, [q.id]: value }));
-    if (step + 1 >= QUESTIONS.length) {
-      setPhase("working");
-    } else {
-      setStep((s) => s + 1);
-    }
+    setAnswers((prev) => ({ ...prev, social: value }));
+    setStep(1);
+  };
+
+  const chooseBudget = (value: string | null) => {
+    playClick();
+    setAnswers((prev) => ({ ...prev, budget: value }));
+    setPhase("working");
   };
 
   const restart = () => {
     playClick();
     setAnswers({});
+    setSocial("");
     setStep(0);
     setPhase("quiz");
   };
@@ -714,13 +691,10 @@ export function GiftQuiz() {
     return <AgentChat answers={answers} onRestart={restart} />;
   }
 
-  const q = QUESTIONS[step];
-  if (!q) return null;
-
   return (
     <div style={{ width: "min(680px, 92vw)", margin: "0 auto", textAlign: "center", color: "oklch(0.965 0.022 88)" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 18 }}>
-        {QUESTIONS.map((_, i) => (
+        {[0, 1].map((i) => (
           <span
             key={i}
             style={{
@@ -733,59 +707,142 @@ export function GiftQuiz() {
           />
         ))}
       </div>
-      <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
-        {q.text}
-      </h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, maxWidth: 560, margin: "0 auto" }}>
-        {q.options.map((opt) => (
-          <button
-            key={opt}
-            type="button"
-            onClick={() => choose(opt)}
+
+      {step === 0 ? (
+        <>
+          <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 12px", fontWeight: 500 }}>
+            Their social media
+          </h2>
+          <p style={{ margin: "0 0 26px", fontSize: 16, lineHeight: 1.5, color: "oklch(0.9 0.03 100 / .75)" }}>
+            Paste their Instagram or X handle, or a profile link. The agent reads their posts to find a gift that actually fits them.
+          </p>
+          <input
+            type="text"
+            value={social}
+            onChange={(e) => setSocial(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && social.trim()) submitSocial(social.trim());
+            }}
+            placeholder="@username or profile link"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             style={{
+              width: "100%",
+              maxWidth: 480,
+              boxSizing: "border-box",
               background: "oklch(0.965 0.022 88)",
               color: "#1d2b1a",
               border: "2px solid transparent",
               borderRadius: 18,
-              padding: "16px 20px",
+              padding: "18px 20px",
               fontSize: 17,
-              fontWeight: 700,
-              cursor: "pointer",
+              fontWeight: 600,
+              outline: "none",
               boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
-              transition: "transform .12s ease, border-color .12s ease, box-shadow .12s ease",
             }}
-            onMouseDown={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.transform = "scale(.97)";
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "#ffb703";
+            onFocus={(e) => {
+              (e.currentTarget as HTMLInputElement).style.borderColor = "#ffb703";
             }}
-            onMouseUp={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+            onBlur={(e) => {
+              (e.currentTarget as HTMLInputElement).style.borderColor = "transparent";
             }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "transparent";
+          />
+          <div style={{ marginTop: 18 }}>
+            <button
+              type="button"
+              onClick={() => social.trim() && submitSocial(social.trim())}
+              disabled={!social.trim()}
+              style={{
+                background: "#ffb703",
+                border: "none",
+                color: "#1d2b1a",
+                borderRadius: 999,
+                padding: "15px 40px",
+                fontSize: 17,
+                fontWeight: 700,
+                cursor: social.trim() ? "pointer" : "default",
+                opacity: social.trim() ? 1 : 0.45,
+                boxShadow: "0 4px 18px rgb(0 0 0 / .3)",
+              }}
+            >
+              Continue
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => submitSocial(null)}
+            style={{
+              marginTop: 26,
+              background: "transparent",
+              border: "none",
+              color: "oklch(0.9 0.03 100 / .7)",
+              fontSize: 15,
+              textDecoration: "underline",
+              textUnderlineOffset: 4,
+              cursor: "pointer",
             }}
           >
-            {opt}
+            Skip — I don't have their social media
           </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        onClick={() => choose(null)}
-        style={{
-          marginTop: 26,
-          background: "transparent",
-          border: "none",
-          color: "oklch(0.9 0.03 100 / .7)",
-          fontSize: 15,
-          textDecoration: "underline",
-          textUnderlineOffset: 4,
-          cursor: "pointer",
-        }}
-      >
-        Skip this question
-      </button>
+        </>
+      ) : (
+        <>
+          <h2 style={{ fontFamily: SERIF, fontSize: "clamp(34px, 6vw, 58px)", lineHeight: 1.05, margin: "0 0 26px", fontWeight: 500 }}>
+            What's your budget?
+          </h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, maxWidth: 560, margin: "0 auto" }}>
+            {BUDGET_OPTIONS.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => chooseBudget(opt)}
+                style={{
+                  background: "oklch(0.965 0.022 88)",
+                  color: "#1d2b1a",
+                  border: "2px solid transparent",
+                  borderRadius: 18,
+                  padding: "16px 20px",
+                  fontSize: 17,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  boxShadow: "0 4px 18px rgb(0 0 0 / .25)",
+                  transition: "transform .12s ease, border-color .12s ease, box-shadow .12s ease",
+                }}
+                onMouseDown={(e) => {
+                  (e.currentTarget as HTMLButtonElement).style.transform = "scale(.97)";
+                  (e.currentTarget as HTMLButtonElement).style.borderColor = "#ffb703";
+                }}
+                onMouseUp={(e) => {
+                  (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+                  (e.currentTarget as HTMLButtonElement).style.borderColor = "transparent";
+                }}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => chooseBudget(null)}
+            style={{
+              marginTop: 26,
+              background: "transparent",
+              border: "none",
+              color: "oklch(0.9 0.03 100 / .7)",
+              fontSize: 15,
+              textDecoration: "underline",
+              textUnderlineOffset: 4,
+              cursor: "pointer",
+            }}
+          >
+            Skip this question
+          </button>
+        </>
+      )}
     </div>
   );
 }

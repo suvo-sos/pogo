@@ -13,10 +13,15 @@
 // hard-code them here.
 
 export type GiftAnswers = {
+  /** The recipient's social media handle or profile URL (Instagram / X).
+   *  The agent reads their posts to learn what they are actually into. */
+  social?: string | null;
+  budget?: string | null;
+  /** Legacy fields from the old 5-question quiz; kept for compat, the new
+   *  flow only sends social + budget. */
   who?: string | null;
   age?: string | null;
   gender?: string | null;
-  budget?: string | null;
   interest?: string | null;
   /** ISO country code from the visitor (CF-IPCountry on the Worker). */
   country?: string | null;
@@ -90,14 +95,37 @@ function budgetPhrase(budget: string, ctx: { currency: string; symbol: string })
  *  starts immediately and cannot fail on a model error. Each query names
  *  the shop too, so the results lean toward that shop's product pages
  *  instead of Q&A and list articles. */
-function buildQueries(interest: string, budget: string, ctx: { currency: string; symbol: string; code: string; shops: string }): string[] {
-  const products = INTEREST_PRODUCTS[interest] ?? ["gift", "present", "accessory"];
+function buildQueries(
+  interests: string[],
+  budget: string,
+  ctx: { currency: string; symbol: string; code: string; shops: string },
+): string[] {
   const bp = budgetPhrase(budget, ctx);
   const shops = ctx.shops.split(",").map((s) => s.trim()).filter(Boolean);
   const shop1 = shops[0] ?? "";
   const shop2 = shops[1] ?? shop1;
   const shopHints = [shop1, shop2, shop1];
-  return products.slice(0, 3).map((p, i) => `${p} ${bp} ${shopHints[i] ?? ""} buy`.trim().replace(/\s+/g, " "));
+  if (interests.length > 0) {
+    // One query per interest: the interest word itself, or its mapped
+    // product types when it matches a known category.
+    const terms: string[] = [];
+    for (const interest of interests) {
+      const mapped = INTEREST_PRODUCTS[interest] ?? INTEREST_PRODUCTS[titleCase(interest)];
+      if (mapped) terms.push(mapped[0]);
+      else terms.push(interest.toLowerCase());
+    }
+    return terms.slice(0, 3).map((p, i) => `${p} ${bp} ${shopHints[i] ?? ""} buy`.trim().replace(/\s+/g, " "));
+  }
+  // No social profile and no interests: generic gift searches in budget.
+  return [
+    `best gifts ${bp} ${shop1} buy`,
+    `popular gifts ${bp} ${shop2} buy`,
+    `unique gift ideas ${bp} ${shop1} buy`,
+  ].map((q) => q.trim().replace(/\s+/g, " "));
+}
+
+function titleCase(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
 export type FoundGift = {
@@ -543,20 +571,92 @@ async function firecrawlScrape(
   }
 }
 
+/** Read a social media profile (Instagram / X handle or profile URL) with
+ *  Firecrawl: scrape the profile page first, fall back to a web search for
+ *  the handle. Returns the bio + post text, or "" when the profile is
+ *  private, blocked, or not found — the run never fails on this. */
+async function readSocialProfile(social: string, firecrawlKey: string): Promise<string> {
+  let url = social.trim().replace(/^@/, "");
+  if (!url) return "";
+  if (!/^https?:\/\//i.test(url)) {
+    // Bare username — assume Instagram.
+    const handle = url.split("/")[0].split("?")[0].split(" ")[0];
+    if (!handle) return "";
+    url = `https://www.instagram.com/${handle}/`;
+  }
+  // Scrape the profile page for its bio and posts.
+  try {
+    const res = await fetch("https://api.firecrawl.dev/v2/scrape", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${firecrawlKey}` },
+      body: JSON.stringify({ url, formats: ["markdown"], onlyMainContent: true }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { data?: { markdown?: string } };
+      const text = String(data?.data?.markdown ?? "").trim();
+      if (text.length > 100) return text.slice(0, 4000);
+    }
+  } catch {
+    // Fall through to the search fallback.
+  }
+  // Fallback: search the web for the handle's public profile info.
+  try {
+    const results = await firecrawlSearch(firecrawlKey, `"${social}" instagram profile`, 5);
+    const snippets = results.web
+      .map((r) => `${r.title} — ${r.description ?? ""}`)
+      .join("\n")
+      .slice(0, 2000);
+    return snippets;
+  } catch {
+    return "";
+  }
+}
+
+/** Turn profile text into the person's top 3 interests with Kilo.
+ *  Best-effort with a 25s cap — a slow or failed analysis returns [], and
+ *  the search falls back to generic budget queries. */
+async function analyzeSocial(text: string, kiloKey: string | undefined): Promise<string[]> {
+  if (!text) return [];
+  try {
+    const out = await Promise.race([
+      kiloChat(
+        kiloKey,
+        "You read a social media profile and list the person's interests. Reply with JSON only.",
+        `Based on this social media profile, list the person's top 3 interests as single words or short phrases (e.g. travel, coffee, photography). Reply with ONLY a JSON array of strings, like ["travel", "coffee", "photography"].\n\nProfile:\n${text.slice(0, 3000)}`,
+        2000,
+      ),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("social analysis timeout")), 25000)),
+    ]);
+    const parsed = parseJsonBlock(out);
+    const arr = Array.isArray(parsed) ? parsed : (parsed as { interests?: unknown }).interests;
+    if (Array.isArray(arr)) {
+      return arr.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 3);
+    }
+    // Kilo sometimes returns a bare JSON array — parseJsonBlock needs {}.
+    const m = out.match(/\[[\s\S]*?\]/);
+    if (m) {
+      const bare = JSON.parse(m[0]) as unknown;
+      if (Array.isArray(bare)) {
+        return bare.filter((s): s is string => typeof s === "string" && s.trim().length > 0).slice(0, 3);
+      }
+    }
+  } catch {
+    // Slow, failed, or bad JSON — fall back to generic queries.
+  }
+  return [];
+}
+
 export async function* streamFindGifts(
   answers: GiftAnswers,
   keys: { kiloKey?: string; firecrawlKey?: string },
 ): AsyncGenerator<AgentEvent> {
-  const who = answers.who ?? "someone special";
-  const age = answers.age ?? "any age";
-  const gender = answers.gender ?? "any gender";
   const budget = answers.budget ?? "any budget";
-  const interest = answers.interest ?? "anything";
+  const social = (answers.social ?? "").trim() || null;
   // The shopper's country (from the browser/IP) decides the currency and
   // which shops the agent searches, so prices and links are local to them.
   const ctx = countryContext(answers);
   const place = `The shopper is in ${ctx.code}. Search for products sold there on ${ctx.shops}, priced in ${ctx.currency} (${ctx.symbol}).`;
-  const brief = `Gift for ${who}, age ${age}, gender ${gender}. Budget: ${budget}. They are into: ${interest}. ${place}`;
 
   // The agent only finds real gifts through Firecrawl web search. Without
   // the Firecrawl key it cannot search, so it says so plainly instead of
@@ -573,16 +673,52 @@ export async function* streamFindGifts(
 
   // 1. Think: a plain plan sentence. Static, not a model call, so the chat
   // never stalls or fails before the search even starts.
-  yield { type: "message", text: `I'll search the web for ${interest} gifts for ${who} in your budget, then pick the best ones.` };
+  yield {
+    type: "message",
+    text: social
+      ? `I'll read their social profile to see what they're into, then search the web for gifts in your budget.`
+      : `I'll search the web for gifts in your budget, then pick the best ones.`,
+  };
   yield { type: "message_done" };
+
+  // 2. Act: read the social profile (tool) — only when the user gave one.
+  // The profile text is analysed into interests; if the profile is
+  // private, blocked, or the analysis fails, the search falls back to
+  // generic budget queries, so the run never fails on this step.
+  let interests: string[] = [];
+  if (social) {
+    yield {
+      type: "tool",
+      id: "read-social",
+      name: "read_social",
+      input: { profile: social },
+    };
+    const profileText = await readSocialProfile(social, keys.firecrawlKey);
+    interests = await analyzeSocial(profileText, keys.kiloKey);
+    yield {
+      type: "tool_result",
+      id: "read-social",
+      output:
+        interests.length > 0
+          ? `They're into: ${interests.join(", ")}.`
+          : profileText
+            ? "Couldn't pin down their interests from the profile — searching broadly."
+            : "Couldn't read the profile (it may be private) — searching broadly.",
+      status: "done",
+    };
+  }
+  const brief = social
+    ? `Gift for ${social}${interests.length > 0 ? `, into: ${interests.join(", ")}` : ""}. Budget: ${budget}. ${place}`
+    : `Gift. Budget: ${budget}. ${place}`;
 
   let gifts: FoundGift[] = [];
 
-  // 2. Act: search the web (tool). Queries are built from the answers, not
-  // written by a model — deterministic, instant, and they find specific
-  // products for sale, not gift guides ("best gifts" phrasing returns blog
-  // articles, which are useless as gifts).
-  const queries = buildQueries(interest, budget, ctx);
+  // 3. Act: search the web (tool). Queries are built from the interests
+  // (or generic budget queries when there are none), not written by a
+  // model — deterministic, instant, and they find specific products for
+  // sale, not gift guides ("best gifts" phrasing returns blog articles,
+  // which are useless as gifts).
+  const queries = buildQueries(interests, budget, ctx);
   if (queries.length === 0) throw new Error("no queries");
 
   yield {
@@ -608,7 +744,7 @@ export async function* streamFindGifts(
   if (productCount < 3) {
     const retry = await firecrawlSearch(
       keys.firecrawlKey as string,
-      `${interest} ${budgetPhrase(budget, ctx)} ${ctx.shops.split(",")[0]?.trim() ?? ""} buy`.trim().replace(/\s+/g, " "),
+      `${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} ${ctx.shops.split(",")[0]?.trim() ?? ""} buy`.trim().replace(/\s+/g, " "),
       10,
     ).catch(() => ({ web: [], images: [] as { url: string; imageUrl: string }[] }));
     for (const r of retry.web) {
@@ -746,7 +882,9 @@ export async function* streamFindGifts(
       image: photoFor(r.url),
       why: descFits && r.description
         ? r.description.slice(0, 160)
-        : `A practical ${interest} pick for ${who} that fits the budget.`,
+        : interests.length > 0
+          ? `A ${interests[0]} pick that fits the budget.`
+          : `A gift that fits the budget.`,
       source: "firecrawl",
     });
   }
