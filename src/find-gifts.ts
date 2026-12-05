@@ -98,28 +98,27 @@ function budgetPhrase(budget: string, ctx: { currency: string; symbol: string })
 }
 
 /** 3 search queries built from the answers — no AI call, so the search
- *  starts immediately and cannot fail on a model error. Each query names
- *  one shop with Firecrawl's `site:` operator; the request body further
- *  restricts results to the country's shops via `includeDomains`. A plain
- *  "buy" query searches the whole web and returns shop search pages;
- *  pinning the shop makes the search engine return that shop's pages.
- *  NOTE: do NOT add `inurl:` here — it over-constrains the search and
- *  Firecrawl returns almost nothing (verified: 1 card). The URL filter
- *  (isProductPageUrl) is the backstop that keeps only real product pages. */
+ *  starts immediately and cannot fail on a model error. The request body
+ *  restricts results to the country's shops via Firecrawl's
+ *  `includeDomains`, so the query itself stays a plain product search —
+ *  do NOT add `site:` or `inurl:` operators here, they over-constrain the
+ *  search and Firecrawl returns almost nothing (verified twice: 1 card,
+ *  then 0 results). The URL filter (isProductPageUrl) is the backstop
+ *  that keeps only real product pages. */
 function buildQueries(
   interests: string[],
   budget: string,
   ctx: { currency: string; symbol: string; code: string; shops: { domain: string; inurl?: string }[] },
 ): string[] {
   const bp = budgetPhrase(budget, ctx);
-  const shops = ctx.shops.length > 0 ? ctx.shops : COUNTRY_CONFIG.US.shops;
   const terms: string[] = [];
   if (interests.length > 0) {
-    // One query per interest: the interest word itself, or its mapped
-    // product types when it matches a known category.
+    // All mapped products of each interest (a single interest like Tech
+    // gives 3 products = 3 queries). Only pushing the first product per
+    // interest gave 1 query for 1 interest, which starves the search.
     for (const interest of interests) {
       const mapped = INTEREST_PRODUCTS[interest] ?? INTEREST_PRODUCTS[titleCase(interest)];
-      if (mapped) terms.push(mapped[0]);
+      if (mapped) terms.push(...mapped);
       else terms.push(interest.toLowerCase());
     }
   } else {
@@ -129,10 +128,7 @@ function buildQueries(
     // queries are what make the results real products.
     terms.push("wireless earbuds", "scented candle", "leather wallet");
   }
-  return terms.slice(0, 3).map((p, i) => {
-    const shop = shops[i % shops.length];
-    return `site:${shop.domain} ${p} ${bp} buy`.trim().replace(/\s+/g, " ");
-  });
+  return terms.slice(0, 3).map((p) => `${p} ${bp} buy`.trim().replace(/\s+/g, " "));
 }
 
 function titleCase(s: string): string {
@@ -732,9 +728,9 @@ export async function* streamBetterPrices(
   };
   yield { type: "message_done" };
 
-  // One search per shop, pinned to that shop with site: + includeDomains,
-  // so the results are that shop's listings of this product.
-  const queries = shops.map((s) => `site:${s.domain} ${productName} buy`.trim().replace(/\s+/g, " "));
+  // One search per shop, restricted to that shop via includeDomains, so
+  // the results are that shop's listings of this product.
+  const queries = shops.map((s) => `${productName} buy`.trim().replace(/\s+/g, " "));
   yield {
     type: "tool",
     id: "search-prices",
@@ -974,10 +970,7 @@ export async function* streamFindGifts(
   // with a broader query so the run does not fail on thin results.
   const productCount = allResults.filter((r) => isProductPageUrl(r.url)).length;
   if (productCount < 3) {
-    const shop0 = ctx.shops[0];
-    const retryQuery = shop0
-      ? `site:${shop0.domain} ${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ")
-      : `${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ");
+    const retryQuery = `${interests[0] ?? "gifts"} ${budgetPhrase(budget, ctx)} buy`.trim().replace(/\s+/g, " ");
     const retry = await firecrawlSearch(keys.firecrawlKey as string, retryQuery, {
       limit: 15,
       country: ctx.code,
