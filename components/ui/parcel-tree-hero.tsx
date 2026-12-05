@@ -667,7 +667,7 @@ export function ParcelTreeHero({
                   textAlign: "center",
                   margin: 0,
                   fontFamily: "'Syne', 'Inter', system-ui, sans-serif",
-                  fontSize: `clamp(18px, 4.9vw, 84px)`,
+                  fontSize: `clamp(24px, 7vw, 84px)`,
                   lineHeight: 1.0,
                   letterSpacing: "-0.015em",
                   fontWeight: 800,
