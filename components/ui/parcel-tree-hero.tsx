@@ -669,7 +669,7 @@ export function ParcelTreeHero({
                   margin: 0,
                   fontFamily: "'Fraunces', 'Georgia', serif",
                   fontSize: `clamp(30px, 12.8vw, 84px)`,
-                  lineHeight: 1.15,
+                  lineHeight: 1.3,
                   letterSpacing: "-0.015em",
                   fontWeight: 800,
                   color: "#F5F5F0",
